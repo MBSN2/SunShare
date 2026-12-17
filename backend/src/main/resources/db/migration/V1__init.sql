@@ -17,30 +17,41 @@ CREATE TABLE installations (
     area            VARCHAR(100) NOT NULL,
     created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    FOREIGN KEY (owner_id) REFERENCES users(id)
+    FOREIGN KEY (owner_id) REFERENCES users(id),
+    CONSTRAINT chk_installation_capacity CHECK (capacity_kw IS NULL OR capacity_kw > 0)
 );
 
+CREATE INDEX idx_installation_owner ON installations (owner_id);
+CREATE INDEX idx_installation_area_type ON installations (area, type);
+
 CREATE TABLE energy_readings (
-    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
-    installation_id BIGINT        NOT NULL,
-    period_start    DATE          NOT NULL,       -- first day of the month
-    period_end      DATE          NOT NULL,       -- last day of the month
-    generation_kwh  DECIMAL(12,3) NOT NULL,
-    consumption_kwh DECIMAL(12,3) NOT NULL,
-    status          VARCHAR(20)   NOT NULL,       -- PENDING, APPROVED, REJECTED, SUPERSEDED
-    source          VARCHAR(20)   NOT NULL,       -- MANUAL, CSV
-    approved_slot   INT,                          -- 1 while APPROVED, else NULL
-    pending_slot    INT,                          -- 1 while PENDING, else NULL
-    version         BIGINT        NOT NULL DEFAULT 0,
-    created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    id                    BIGINT AUTO_INCREMENT PRIMARY KEY,
+    installation_id       BIGINT        NOT NULL,
+    period_start          DATE          NOT NULL,       -- period start (first day of month for monthly)
+    period_end            DATE          NOT NULL,       -- period end (last day of month for monthly)
+    generation_kwh        DECIMAL(12,3) NOT NULL,
+    consumption_kwh       DECIMAL(12,3) NOT NULL,
+    status                VARCHAR(20)   NOT NULL,       -- PENDING, APPROVED, REJECTED, SUPERSEDED
+    source                VARCHAR(20)   NOT NULL,       -- MANUAL, CSV
+    approved_slot         INT,                          -- 1 while APPROVED, else NULL
+    pending_slot          INT,                          -- 1 while PENDING, else NULL
+    supersedes_reading_id BIGINT,                       -- prior reading replaced by this correction
+    correction_reason     VARCHAR(500),
+    quality_flag          VARCHAR(40),                  -- e.g. JUMP, MISSING_PERIOD, EXCEEDS_CAPACITY
+    quality_note          VARCHAR(500),
+    version               BIGINT        NOT NULL DEFAULT 0,
+    created_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (installation_id) REFERENCES installations(id),
+    FOREIGN KEY (supersedes_reading_id) REFERENCES energy_readings(id),
     CONSTRAINT uq_reading_approved UNIQUE (installation_id, period_start, approved_slot),
     CONSTRAINT uq_reading_pending  UNIQUE (installation_id, period_start, pending_slot),
     CONSTRAINT chk_reading_values  CHECK (generation_kwh >= 0 AND consumption_kwh >= 0),
-    CONSTRAINT chk_reading_period  CHECK (period_end >= period_start),
-    INDEX idx_reading_status_period (status, period_start)
+    CONSTRAINT chk_reading_period  CHECK (period_end >= period_start)
 );
+
+CREATE INDEX idx_reading_status_period ON energy_readings (status, period_start);
+CREATE INDEX idx_reading_installation_period ON energy_readings (installation_id, period_start, period_end);
 
 CREATE TABLE reading_reviews (
     id          BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -65,6 +76,8 @@ CREATE TABLE community_posts (
     FOREIGN KEY (author_id) REFERENCES users(id)
 );
 
+CREATE INDEX idx_post_status_category ON community_posts (status, category, created_at);
+
 CREATE TABLE emission_factors (
     id                BIGINT AUTO_INCREMENT PRIMARY KEY,
     region            VARCHAR(100) NOT NULL,
@@ -72,8 +85,11 @@ CREATE TABLE emission_factors (
     source            VARCHAR(255) NOT NULL,
     effective_from    DATE         NOT NULL,
     created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (region, effective_from)
+    UNIQUE (region, effective_from),
+    CONSTRAINT chk_emission_factor_nonneg CHECK (factor_kg_per_kwh >= 0)
 );
+
+CREATE INDEX idx_emission_region_effective ON emission_factors (region, effective_from);
 
 CREATE TABLE notifications (
     id         BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -83,3 +99,5 @@ CREATE TABLE notifications (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id)
 );
+
+CREATE INDEX idx_notification_user_read ON notifications (user_id, read_at, created_at);

@@ -1,13 +1,21 @@
 # Compiled Java & Build folders (Maven & Gradle)
 target/
 build/
+bin/
 .gradle/
 *.class
 *.jar
 *.war
 
+# Node / Frontend build outputs
+node_modules/
+dist/
+dist-ssr/
+
 # Secrets & Local Configs
 .env
+.env.local
+.env.*.local
 application-local.properties
 application-local.yml
 
