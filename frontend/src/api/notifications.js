@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import apiClient from './client';
 
 export const notificationsApi = {
@@ -14,3 +15,21 @@ export const notificationsApi = {
     return data;
   },
 };
+=======
+import client, { withDemoFallback } from './client';
+import { mockStore } from './mockStore';
+
+export async function fetchNotifications(userId) {
+  return withDemoFallback(
+    () => client.get('/notifications'),
+    () => mockStore.listNotifications(userId),
+  );
+}
+
+export async function markNotificationRead(id) {
+  return withDemoFallback(
+    () => client.patch(`/notifications/${id}/read`),
+    () => mockStore.markNotificationRead(id),
+  );
+}
+>>>>>>> e5f0113f83cb7e0136cc46bd59bcbb640e79f9e7

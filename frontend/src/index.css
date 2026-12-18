@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 html,
 body,
 #root {
@@ -12,4 +13,30 @@ code {
   background: rgba(15, 118, 110, 0.08);
   padding: 2px 6px;
   border-radius: 4px;
+=======
+:root {
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: #F6F4EE;
+  color: #262C27;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+>>>>>>> e5f0113f83cb7e0136cc46bd59bcbb640e79f9e7
 }
