@@ -6,9 +6,16 @@ spring:
     password:
   jpa:
     hibernate:
-      ddl-auto: create-drop
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
 
 app:
   jwt:
-    secret: ${JWT_SECRET:c3Vuc2hhcmUtdGVzdC1qd3Qtc2VjcmV0LWtleS0yMDI2LTI1NmJpdA==}
-    expiration-ms: 604800000
+    secret: test-secret-key-at-least-32-characters-long-123456
+    expiration-ms: 3600000
+  admin:
+    name: System Coordinator
+    email: coordinator@sunshare.org
+    password: Admin@123456

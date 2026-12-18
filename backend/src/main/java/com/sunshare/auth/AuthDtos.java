@@ -23,7 +23,6 @@ public class AuthDtos {
             @Size(min = 6, max = 100, message = "Password must be between 6 and 100 characters")
             String password,
 
-            @NotNull(message = "Role is required")
             Role role
     ) {}
 
@@ -53,6 +52,11 @@ public class AuthDtos {
             );
         }
     }
+
+    public record UpdateUserRoleRequest(
+            @NotNull(message = "Role is required")
+            Role role
+    ) {}
 
     public record AuthResponse(
             String token,

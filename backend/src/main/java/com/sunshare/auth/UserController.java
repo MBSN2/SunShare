@@ -1,24 +1,33 @@
-
 package com.sunshare.auth;
 
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/users")
+@RequiredArgsConstructor
 public class UserController {
 
-    @GetMapping("/me")
-    public ResponseEntity<Map<String, String>> getCurrentUser(
-            Authentication authentication) {
+    private final AuthService authService;
 
-        return ResponseEntity.ok(
-                Map.of("email", authentication.getName())
-        );
+    @GetMapping
+    @PreAuthorize("hasRole('COORDINATOR')")
+    public ResponseEntity<List<AuthDtos.UserSummary>> listUsers(
+            @RequestParam(required = false) Role role,
+            @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(authService.listUsers(role, search));
+    }
+
+    @PatchMapping("/{id}/role")
+    @PreAuthorize("hasRole('COORDINATOR')")
+    public ResponseEntity<AuthDtos.UserSummary> updateRole(
+            @PathVariable Long id,
+            @Valid @RequestBody AuthDtos.UpdateUserRoleRequest request) {
+        return ResponseEntity.ok(authService.updateUserRole(id, request));
     }
 }

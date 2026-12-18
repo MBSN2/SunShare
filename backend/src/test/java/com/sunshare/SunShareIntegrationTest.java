@@ -31,22 +31,55 @@ class SunShareIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    private String registerAndGetToken(String name, String email, String role) throws Exception {
+    private String loginAdminAndGetToken() throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "coordinator@sunshare.org",
+                                "password", "Admin@123456"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.user.role").value("COORDINATOR"))
+                .andReturn();
+
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
+    }
+
+    private record RegisteredAccount(long userId, String token) {}
+
+    private RegisteredAccount registerMemberAccount(String name, String email) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "name", name,
                                 "email", email,
-                                "password", "password123",
-                                "role", role
+                                "password", "password123"
                         ))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.token").isNotEmpty())
-                .andExpect(jsonPath("$.user.role").value(role))
+                .andExpect(jsonPath("$.user.role").value("MEMBER"))
                 .andReturn();
 
         JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
-        return json.get("token").asText();
+        return new RegisteredAccount(json.get("user").get("id").asLong(), json.get("token").asText());
+    }
+
+    private String registerAndGetToken(String name, String email, String role) throws Exception {
+        RegisteredAccount account = registerMemberAccount(name, email);
+        if ("COORDINATOR".equals(role)) {
+            return loginAdminAndGetToken();
+        }
+        if ("PROSUMER".equals(role)) {
+            String adminToken = loginAdminAndGetToken();
+            mockMvc.perform(patch("/api/users/" + account.userId() + "/role")
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("role", "PROSUMER"))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.role").value("PROSUMER"));
+        }
+        return account.token();
     }
 
     private long createInstallation(String token, String type, Double capacityKw, String area) throws Exception {
@@ -70,8 +103,31 @@ class SunShareIntegrationTest {
         mockMvc.perform(get("/api/auth/me"))
                 .andExpect(status().isUnauthorized());
 
+        // Self-registration as PROSUMER or COORDINATOR is rejected with 403
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Sneaky Prosumer",
+                                "email", "sneaky@sunshare.local",
+                                "password", "password123",
+                                "role", "PROSUMER"
+                        ))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Sneaky Admin",
+                                "email", "sneakyadmin@sunshare.local",
+                                "password", "password123",
+                                "role", "COORDINATOR"
+                        ))))
+                .andExpect(status().isForbidden());
+
+        // Normal registration always creates MEMBER
         String email = "authflow@sunshare.local";
-        String token = registerAndGetToken("Alice Solar", email, "PROSUMER");
+        RegisteredAccount account = registerMemberAccount("Alice Solar", email);
+        String token = account.token();
 
         // Duplicate email -> 409 Conflict
         mockMvc.perform(post("/api/auth/register")
@@ -79,12 +135,36 @@ class SunShareIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "name", "Alice Clone",
                                 "email", email,
-                                "password", "password123",
-                                "role", "PROSUMER"
+                                "password", "password123"
                         ))))
                 .andExpect(status().isConflict());
 
-        // Login works
+        // Member cannot list users or self-elevate -> 403 Forbidden
+        mockMvc.perform(get("/api/users")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/users/" + account.userId() + "/role")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("role", "PROSUMER"))))
+                .andExpect(status().isForbidden());
+
+        // Seeded coordinator exists from startup and elevates Alice from MEMBER to PROSUMER
+        String adminToken = loginAdminAndGetToken();
+        mockMvc.perform(get("/api/users?role=MEMBER")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id==" + account.userId() + ")].role", hasItem("MEMBER")));
+
+        mockMvc.perform(patch("/api/users/" + account.userId() + "/role")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("role", "PROSUMER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("PROSUMER"));
+
+        // Login works and reflects elevated role
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -93,13 +173,15 @@ class SunShareIntegrationTest {
                         ))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").isNotEmpty())
-                .andExpect(jsonPath("$.user.email").value(email));
+                .andExpect(jsonPath("$.user.email").value(email))
+                .andExpect(jsonPath("$.user.role").value("PROSUMER"));
 
-        // /me works
+        // Existing token immediately reflects elevated PROSUMER role on /me and notifications
         mockMvc.perform(get("/api/auth/me")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.name").value("Alice Solar"));
+                .andExpect(jsonPath("$.name").value("Alice Solar"))
+                .andExpect(jsonPath("$.role").value("PROSUMER"));
     }
 
     @Test
