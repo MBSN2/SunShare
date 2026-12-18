@@ -40,7 +40,8 @@ public class ReadingController {
             @RequestParam(value = "correctionReason", required = false) String correctionReason,
             @RequestPart(value = "image", required = false) MultipartFile image,
             @RequestPart(value = "photo", required = false) MultipartFile photo,
-            @RequestPart(value = "file", required = false) MultipartFile file) {
+            @RequestPart(value = "file", required = false) MultipartFile file,
+            @RequestPart(value = "bill", required = false) MultipartFile bill) {
         ReadingDtos.SubmitReadingRequest request = new ReadingDtos.SubmitReadingRequest(
                 periodStart,
                 periodEnd,
@@ -51,7 +52,7 @@ public class ReadingController {
         );
         MultipartFile uploadedImage = selectImagePart(image, photo, file);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(readingService.submitReading(installationId, request, uploadedImage));
+                .body(readingService.submitReading(installationId, request, uploadedImage, bill));
     }
 
     @PostMapping(
@@ -69,7 +70,8 @@ public class ReadingController {
             @RequestParam(value = "correctionReason", required = false) String correctionReason,
             @RequestPart(value = "image", required = false) MultipartFile image,
             @RequestPart(value = "photo", required = false) MultipartFile photo,
-            @RequestPart(value = "file", required = false) MultipartFile file) {
+            @RequestPart(value = "file", required = false) MultipartFile file,
+            @RequestPart(value = "bill", required = false) MultipartFile bill) {
         ReadingDtos.SubmitReadingRequest request = new ReadingDtos.SubmitReadingRequest(
                 periodStart,
                 periodEnd,
@@ -80,7 +82,7 @@ public class ReadingController {
         );
         MultipartFile uploadedImage = selectImagePart(image, photo, file);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(readingService.submitReading(installationId, request, uploadedImage));
+                .body(readingService.submitReading(installationId, request, uploadedImage, bill));
     }
 
     @PostMapping(

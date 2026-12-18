@@ -62,18 +62,22 @@ public class InstallationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Installation not found: " + installationId));
         verifyOwnerOrCoordinator(installation);
         User uploader = securityUtils.getCurrentUser();
+        InstallationBill savedBill = attachBill(installation, uploader, billFile);
+        return InstallationDtos.BillResponse.from(savedBill);
+    }
 
+    @Transactional
+    public InstallationBill attachBill(Installation installation, User uploader, MultipartFile billFile) {
         ReadingImageStorageService.StoredDocument stored = documentStorageService.storeBill(billFile);
         try {
-            installationBillRepository.findFirstByInstallationIdAndActiveTrueOrderByUploadedAtDesc(installationId)
+            installationBillRepository.findFirstByInstallationIdAndActiveTrueOrderByUploadedAtDesc(installation.getId())
                     .ifPresent(existing -> {
                         existing.setActive(false);
                         existing.setSupersededAt(Instant.now());
                         installationBillRepository.saveAndFlush(existing);
                     });
 
-            InstallationBill savedBill = saveNewBillRecord(installation, uploader, stored);
-            return InstallationDtos.BillResponse.from(savedBill);
+            return saveNewBillRecord(installation, uploader, stored);
         } catch (RuntimeException ex) {
             documentStorageService.deleteBillQuietly(stored.storedReference());
             throw ex;

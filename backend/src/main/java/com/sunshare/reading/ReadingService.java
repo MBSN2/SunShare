@@ -9,6 +9,7 @@ import com.sunshare.installation.Installation;
 import com.sunshare.installation.InstallationBill;
 import com.sunshare.installation.InstallationBillRepository;
 import com.sunshare.installation.InstallationRepository;
+import com.sunshare.installation.InstallationService;
 import com.sunshare.installation.InstallationType;
 import com.sunshare.notification.NotificationService;
 import com.sunshare.security.SecurityUtils;
@@ -46,6 +47,7 @@ public class ReadingService {
     private final ReadingReviewRepository readingReviewRepository;
     private final InstallationRepository installationRepository;
     private final InstallationBillRepository installationBillRepository;
+    private final InstallationService installationService;
     private final NotificationService notificationService;
     private final SecurityUtils securityUtils;
     private final ReadingImageStorageService imageStorageService;
@@ -57,15 +59,30 @@ public class ReadingService {
             Long installationId,
             ReadingDtos.SubmitReadingRequest request,
             MultipartFile imageFile) {
+        return submitReading(installationId, request, imageFile, null);
+    }
+
+    @Transactional
+    public ReadingDtos.ReadingResponse submitReading(
+            Long installationId,
+            ReadingDtos.SubmitReadingRequest request,
+            MultipartFile imageFile,
+            MultipartFile billFile) {
         Installation installation = loadAndAuthorizeSubmission(installationId);
         validateReadingRequest(installation, request);
         EnergyReading supersedes = validateNoConflictsAndResolveSupersedes(installation.getId(), request);
 
         ReadingImageStorageService.StoredImage storedImage = imageStorageService.store(imageFile);
+        InstallationBill attachedBill = null;
         try {
-            InstallationBill activeBill = installationBillRepository
-                    .findFirstByInstallationIdAndActiveTrueOrderByUploadedAtDesc(installation.getId())
-                    .orElse(null);
+            if (billFile != null && !billFile.isEmpty()) {
+                User uploader = securityUtils.getCurrentUser();
+                attachedBill = installationService.attachBill(installation, uploader, billFile);
+            } else {
+                attachedBill = installationBillRepository
+                        .findFirstByInstallationIdAndActiveTrueOrderByUploadedAtDesc(installation.getId())
+                        .orElse(null);
+            }
             OcrService.MeterOcrResult meterOcr = safeExtractMeterOcr(storedImage);
 
             EnergyReading saved = createPendingReading(
@@ -73,13 +90,16 @@ public class ReadingService {
                     request,
                     ReadingSource.MANUAL,
                     storedImage.storedReference(),
-                    activeBill,
+                    attachedBill,
                     meterOcr,
                     supersedes
             );
             return ReadingDtos.ReadingResponse.from(saved, null);
         } catch (RuntimeException ex) {
             imageStorageService.deleteQuietly(storedImage.storedReference());
+            if (attachedBill != null && billFile != null && !billFile.isEmpty()) {
+                imageStorageService.deleteBillQuietly(attachedBill.getFilePath());
+            }
             throw ex;
         }
     }

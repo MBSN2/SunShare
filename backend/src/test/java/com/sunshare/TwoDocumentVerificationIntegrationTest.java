@@ -340,4 +340,70 @@ class TwoDocumentVerificationIntegrationTest {
                 .andExpect(jsonPath("$.approvedReadingsCount").value(1))
                 .andExpect(jsonPath("$.totalGenerationKwh").value(450.0));
     }
+
+    @Test
+    void installationWithoutBillThenBillUploadedDuringReadingSubmission() throws Exception {
+        String prosumerToken = registerAndGetToken("LateBill Prosumer", "latebill@sunshare.local", "PROSUMER");
+
+        // 1. Register installation via JSON without an electricity bill
+        MvcResult instRes = mockMvc.perform(post("/api/installations")
+                        .header("Authorization", "Bearer " + prosumerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "type", "SOLAR",
+                                "capacityKw", 6.0,
+                                "commissionedOn", "2025-03-01",
+                                "area", "LateBillZone",
+                                "serviceConnectionNumber", "SC-888",
+                                "meterNumber", "MTR-888"
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.hasActiveBill").value(false))
+                .andReturn();
+        long instId = objectMapper.readTree(instRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // 2. Submit reading with BOTH meter photo and electricity bill
+        when(ocrService.extractElectricityBill(any(), anyString())).thenReturn(new OcrService.BillOcrResult(
+                VerificationStatus.OCR_COMPLETED,
+                "LateBill Prosumer",
+                "SC-888",
+                "MTR-888",
+                "2026-03-01 to 2026-03-31",
+                new BigDecimal("120.000"),
+                new BigDecimal("300.000"),
+                new BigDecimal("180.000"),
+                new BigDecimal("180.000"),
+                new BigDecimal("320.000"),
+                "Parsed bill during reading submission"
+        ));
+        when(ocrService.extractMeterPhoto(any(), anyString())).thenReturn(new OcrService.MeterOcrResult(
+                VerificationStatus.OCR_COMPLETED,
+                "MTR-888",
+                new BigDecimal("410.000"),
+                "kWh",
+                "Clear meter display"
+        ));
+
+        mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
+                        .file(validPng("image"))
+                        .file(validPdfBill("bill", "late-bill.pdf"))
+                        .param("periodStart", "2026-03-01")
+                        .param("periodEnd", "2026-03-31")
+                        .param("generationKwh", "410.0")
+                        .param("consumptionKwh", "180.0")
+                        .header("Authorization", "Bearer " + prosumerToken))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.hasImage").value(true))
+                .andExpect(jsonPath("$.verificationStatus").value("MATCHED"))
+                .andExpect(jsonPath("$.electricityBillReference", containsString("/api/installations/" + instId + "/bills/")))
+                .andExpect(jsonPath("$.billOcr.extractedConsumerNumber").value("SC-888"));
+
+        // 3. Active bill is now persisted on the installation
+        mockMvc.perform(get("/api/installations/" + instId + "/bill")
+                        .header("Authorization", "Bearer " + prosumerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.originalFilename").value("late-bill.pdf"))
+                .andExpect(jsonPath("$.active").value(true));
+    }
 }
