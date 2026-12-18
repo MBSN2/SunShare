@@ -5,7 +5,7 @@ spring:
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/sunshare?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
     username: ${DB_USER:root}
-    password: ${DB_PASSWORD:}
+    password: ${DB_PASSWORD:passwordispswd@2007}
 
   jpa:
     open-in-view: false
@@ -16,10 +16,6 @@ spring:
         jdbc:
           time_zone: UTC
 
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
-
   jackson:
     time-zone: UTC
 
@@ -28,7 +24,10 @@ server:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:change-me-in-local-env-at-least-32-characters-long}
-    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+    secret: ${JWT_SECRET:c3Vuc2hhcmUtbG9jYWwtZGV2LWp3dC1zZWNyZXQta2V5LTIwMjY=}
+    expiration-ms: 604800000
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+logging:
+  level:
+    org.springframework.security: TRACE
