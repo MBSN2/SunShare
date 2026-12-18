@@ -112,31 +112,109 @@ The backend source tree is organized by business feature. The order below follow
 
 ```text
 backend/
-├── .mvn/wrapper/
+├── .idea/
+├── .mvn/
 ├── src/
 │   ├── main/
-│   │   ├── java/com/sunshare/
-│   │   │   ├── auth/          # registration, login, users, roles, coordinator bootstrap
-│   │   │   ├── common/        # API errors and exception handling
-│   │   │   ├── community/     # community posts and moderation
-│   │   │   ├── insight/       # community and installation insights
-│   │   │   ├── installation/  # installations and electricity-bill documents
-│   │   │   ├── notification/ # in-app notifications
-│   │   │   ├── reading/       # readings, CSV import, OCR, image storage, anomaly checks
-│   │   │   ├── report/        # energy reports, exports and emission factors
-│   │   │   ├── security/      # JWT authentication and security utilities
-│   │   │   └── BackendApplication.java
+│   │   ├── java/
+│   │   │   └── com/sunshare/
+│   │   │       │
+│   │   │       ├── auth/                  # Registration, login, users, roles and admin bootstrap
+│   │   │       │   ├── AdminBootstrap
+│   │   │       │   ├── AuthController
+│   │   │       │   ├── AuthDtos
+│   │   │       │   ├── AuthService
+│   │   │       │   ├── Role
+│   │   │       │   ├── User
+│   │   │       │   ├── UserController
+│   │   │       │   └── UserRepository
+│   │   │       │
+│   │   │       ├── common/                # API errors and global exception handling
+│   │   │       │   ├── ApiError
+│   │   │       │   ├── BadRequestException
+│   │   │       │   ├── ConflictException
+│   │   │       │   ├── GlobalExceptionHandler
+│   │   │       │   └── ResourceNotFoundException
+│   │   │       │
+│   │   │       ├── community/             # Community posts and moderation
+│   │   │       │   ├── CommunityController
+│   │   │       │   ├── CommunityDtos
+│   │   │       │   ├── CommunityPost
+│   │   │       │   ├── CommunityRepository
+│   │   │       │   ├── CommunityService
+│   │   │       │   └── PostStatus
+│   │   │       │
+│   │   │       ├── insight/               # Community and installation insights
+│   │   │       │   ├── InsightController
+│   │   │       │   ├── InsightDtos
+│   │   │       │   └── InsightService
+│   │   │       │
+│   │   │       ├── installation/          # Solar installations and electricity-bill documents
+│   │   │       │   ├── Installation
+│   │   │       │   ├── InstallationBill
+│   │   │       │   ├── InstallationBillRepository
+│   │   │       │   ├── InstallationController
+│   │   │       │   ├── InstallationDtos
+│   │   │       │   ├── InstallationRepository
+│   │   │       │   ├── InstallationService
+│   │   │       │   └── InstallationType
+│   │   │       │
+│   │   │       ├── notification/          # In-app notifications
+│   │   │       │   ├── Notification
+│   │   │       │   ├── NotificationController
+│   │   │       │   ├── NotificationDtos
+│   │   │       │   ├── NotificationRepository
+│   │   │       │   └── NotificationService
+│   │   │       │
+│   │   │       ├── reading/               # Energy readings, CSV import, OCR, image storage and anomaly checks
+│   │   │       │   ├── AnomalyDetectionService
+│   │   │       │   ├── ConfiguredOcrService
+│   │   │       │   ├── EnergyReading
+│   │   │       │   ├── OcrService
+│   │   │       │   ├── QualityFlag
+│   │   │       │   ├── ReadingController
+│   │   │       │   ├── ReadingDtos
+│   │   │       │   ├── ReadingImageStorageService
+│   │   │       │   ├── ReadingRepository
+│   │   │       │   ├── ReadingReview
+│   │   │       │   ├── ReadingReviewRepository
+│   │   │       │   ├── ReadingService
+│   │   │       │   ├── ReadingSource
+│   │   │       │   ├── ReadingStatus
+│   │   │       │   ├── ReviewDecision
+│   │   │       │   └── VerificationStatus
+│   │   │       │
+│   │   │       ├── report/                # Energy reports, exports and emission factors
+│   │   │       │   ├── EmissionFactor
+│   │   │       │   ├── EmissionFactorRepository
+│   │   │       │   ├── ReportController
+│   │   │       │   ├── ReportDtos
+│   │   │       │   └── ReportService
+│   │   │       │
+│   │   │       ├── security/              # JWT authentication and security configuration
+│   │   │       │   ├── CustomUserDetailsService
+│   │   │       │   ├── JwtAuthenticationFilter
+│   │   │       │   ├── JwtService
+│   │   │       │   ├── SecurityConfig
+│   │   │       │   ├── SecurityUtils
+│   │   │       │   └── UserPrincipal
+│   │   │       │
+│   │   │       └── BackendApplication.java # Main Spring Boot application
+│   │   │
 │   │   └── resources/
-│   │       ├── db/migration/V1__init.sql
-│   │       └── application.yml
-│   └── test/
-│       ├── java/com/sunshare/ # integration and unit tests
-│       └── resources/
-├── uploads/                   # backend runtime document storage (when created)
-├── .env.example
-├── mvnw
-├── mvnw.cmd
-└── pom.xml
+│   │       ├── db.migration/              # Database migration scripts
+│   │       └── application.yml            # Application and database configuration
+│   │
+│   └── test/                              # Backend unit and integration tests
+│
+├── target/                                # Maven build output
+├── uploads/                               # Uploaded document and image storage
+├── .env.example                           # Example environment variables
+├── .gitattributes
+├── .gitignore
+├── mvnw                                   # Maven wrapper for Linux/macOS
+├── mvnw.cmd                               # Maven wrapper for Windows
+└── pom.xml                                # Maven dependencies and project configuration
 ```
 
 **Note:** `target/` is Maven build output, not source code. It is generated by `mvn package` or `mvn test` and should normally be excluded from Git. The `reading/` package contains OCR, image-storage, verification and anomaly-detection services; `installation/` contains bill upload/history; and `report/` contains energy-report and emission-factor functionality. Runtime uploads are stored under the configured upload directories.
