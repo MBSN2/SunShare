@@ -61,28 +61,44 @@ const theme = createTheme({
   },
   typography: {
     fontFamily: "'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif",
+    fontWeightRegular: 600,
+    fontWeightMedium: 600,
+    fontWeightBold: 700,
     h4: {
-      fontWeight: 650,
-      letterSpacing: '-0.02em',
+      fontWeight: 800,
+      fontSize: '1.8rem',
+      letterSpacing: '-0.025em',
       color: palette.ink,
     },
     h5: {
-      fontWeight: 650,
+      fontWeight: 700,
       letterSpacing: '-0.015em',
       color: palette.ink,
     },
     h6: {
-      fontWeight: 600,
+      fontWeight: 700,
       letterSpacing: '-0.01em',
       color: palette.ink,
+    },
+    subtitle1: {
+      fontWeight: 600,
     },
     subtitle2: {
       fontWeight: 600,
       color: palette.inkMuted,
     },
+    body1: {
+      fontWeight: 600,
+    },
+    body2: {
+      fontWeight: 600,
+    },
+    caption: {
+      fontWeight: 600,
+    },
     button: {
       textTransform: 'none',
-      fontWeight: 550,
+      fontWeight: 700,
     },
   },
   components: {
@@ -93,6 +109,7 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           backgroundImage: 'none',
+          borderRadius: 12,
           border: `1px solid ${palette.border}`,
         },
       },
@@ -103,6 +120,7 @@ const theme = createTheme({
       },
       styleOverrides: {
         root: {
+          borderRadius: 12,
           border: `1px solid ${palette.border}`,
           backgroundColor: palette.surface,
         },
@@ -111,7 +129,7 @@ const theme = createTheme({
     MuiButton: {
       styleOverrides: {
         root: {
-          borderRadius: 8,
+          borderRadius: 9,
           boxShadow: 'none',
           '&:hover': {
             boxShadow: 'none',
@@ -140,6 +158,11 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           backgroundColor: '#FFFFFF',
+          fontWeight: 600,
+          '& input::placeholder': {
+            fontWeight: 600,
+            opacity: 0.72,
+          },
           '& fieldset': {
             borderColor: palette.border,
           },

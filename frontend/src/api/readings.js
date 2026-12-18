@@ -1,7 +1,7 @@
 import apiClient from './client';
 
 export const readingsApi = {
-  async submit(installationId, payload, imageFile) {
+  async submit(installationId, payload, imageFile, billFile = null) {
     const formData = new FormData();
     formData.append('periodStart', payload.periodStart);
     formData.append('periodEnd', payload.periodEnd);
@@ -15,6 +15,9 @@ export const readingsApi = {
     }
     if (imageFile) {
       formData.append('image', imageFile);
+    }
+    if (billFile) {
+      formData.append('bill', billFile);
     }
     const { data } = await apiClient.post(`/installations/${installationId}/readings`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },

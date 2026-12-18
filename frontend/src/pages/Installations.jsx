@@ -45,7 +45,6 @@ export default function Installations() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
-  const [billFile, setBillFile] = useState(null);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -101,7 +100,6 @@ export default function Installations() {
   const openCreate = () => {
     setEditingId(null);
     setForm(EMPTY_FORM);
-    setBillFile(null);
     setFormError('');
     setDialogOpen(true);
   };
@@ -116,7 +114,6 @@ export default function Installations() {
       serviceConnectionNumber: row.serviceConnectionNumber || '',
       meterNumber: row.meterNumber || '',
     });
-    setBillFile(null);
     setFormError('');
     setDialogOpen(true);
   };
@@ -124,10 +121,6 @@ export default function Installations() {
   const handleSave = async (e) => {
     e.preventDefault();
     setFormError('');
-    if (!editingId && !billFile) {
-      setFormError('Please upload your latest electricity bill (PDF, JPG, JPEG, or PNG).');
-      return;
-    }
     setSaving(true);
     try {
       const payload = {
@@ -141,7 +134,7 @@ export default function Installations() {
       if (editingId) {
         await installationsApi.update(editingId, payload);
       } else {
-        await installationsApi.create(payload, billFile);
+        await installationsApi.create(payload);
       }
       setDialogOpen(false);
       await loadInstallations();
@@ -392,29 +385,13 @@ export default function Installations() {
                 size="small"
                 fullWidth
               />
-              {!editingId && (
-                <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
-                  <Button variant="outlined" component="label" size="small">
-                    Upload Electricity Bill (PDF / JPG / PNG)
-                    <input
-                      type="file"
-                      accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
-                      hidden
-                      onChange={(e) => setBillFile(e.target.files?.[0] || null)}
-                    />
-                  </Button>
-                  <Typography variant="body2" color={billFile ? 'text.primary' : 'text.secondary'}>
-                    {billFile ? `Selected: ${billFile.name}` : 'Required latest electricity bill'}
-                  </Typography>
-                </Stack>
-              )}
             </Stack>
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2.5 }}>
             <Button onClick={() => setDialogOpen(false)} color="inherit">
               Cancel
             </Button>
-            <Button type="submit" variant="contained" disabled={saving || (!editingId && !billFile)}>
+            <Button type="submit" variant="contained" disabled={saving}>
               {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Register'}
             </Button>
           </DialogActions>

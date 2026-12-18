@@ -40,6 +40,7 @@ export default function Readings() {
     correctionReason: '',
   });
   const [meterImage, setMeterImage] = useState(null);
+  const [billFile, setBillFile] = useState(null);
   const [manualSubmitting, setManualSubmitting] = useState(false);
 
   const [csvFile, setCsvFile] = useState(null);
@@ -140,7 +141,8 @@ export default function Readings() {
           supersedesReadingId: manualForm.supersedesReadingId,
           correctionReason: manualForm.correctionReason.trim() || null,
         },
-        meterImage
+        meterImage,
+        billFile
       );
       const hasAnomaly = created.anomalyDetected || Boolean(created.qualityFlag);
       const hasMismatch = created.verificationStatus === 'MISMATCH';
@@ -165,6 +167,9 @@ export default function Readings() {
         correctionReason: '',
       });
       setMeterImage(null);
+      setBillFile(null);
+      const refreshedInsts = await installationsApi.list({ mine: user?.role !== 'COORDINATOR' });
+      setInstallations(refreshedInsts);
       await loadMyReadings();
     } catch (err) {
       setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Unable to submit reading') });
@@ -447,20 +452,41 @@ export default function Readings() {
                   />
                 </Grid>
                 <Grid size={{ xs: 12 }}>
-                  <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
-                    <Button variant="outlined" component="label" size="small">
-                      Upload Meter / Inverter Photo (JPG/PNG)
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,.jpg,.jpeg,.png"
-                        hidden
-                        onChange={(e) => setMeterImage(e.target.files?.[0] || null)}
-                      />
-                    </Button>
-                    <Typography variant="body2" color={meterImage ? 'text.primary' : 'text.secondary'}>
-                      {meterImage ? `Selected: ${meterImage.name}` : 'Required photograph (max 5 MB)'}
-                    </Typography>
-                  </Stack>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                    <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <Button variant="outlined" component="label" size="small">
+                        Upload Meter / Inverter Photo (JPG/PNG)
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+                          hidden
+                          onChange={(e) => setMeterImage(e.target.files?.[0] || null)}
+                        />
+                      </Button>
+                      <Typography variant="body2" color={meterImage ? 'text.primary' : 'text.secondary'}>
+                        {meterImage ? `Selected: ${meterImage.name}` : 'Required photograph (max 5 MB)'}
+                      </Typography>
+                    </Box>
+
+                    <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <Button variant="outlined" component="label" size="small">
+                        Upload Electricity Bill (PDF/JPG/PNG)
+                        <input
+                          type="file"
+                          accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+                          hidden
+                          onChange={(e) => setBillFile(e.target.files?.[0] || null)}
+                        />
+                      </Button>
+                      <Typography variant="body2" color={billFile ? 'text.primary' : 'text.secondary'}>
+                        {billFile
+                          ? `Selected: ${billFile.name}`
+                          : installations.find((inst) => String(inst.id) === String(selectedInstId))?.hasActiveBill
+                            ? 'Optional (latest bill already on file — upload to update)'
+                            : 'Optional electricity bill for OCR cross-verification'}
+                      </Typography>
+                    </Box>
+                  </Box>
                 </Grid>
                 <Grid size={{ xs: 12 }}>
                   <Stack direction="row" spacing={1.5}>

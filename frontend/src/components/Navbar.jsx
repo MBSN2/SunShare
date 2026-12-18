@@ -22,13 +22,14 @@ export default function Navbar({ drawerWidth, onToggleMobileDrawer }) {
       sx={{
         width: { md: `calc(100% - ${drawerWidth}px)` },
         ml: { md: `${drawerWidth}px` },
-        backgroundColor: palette.surface,
+        backgroundColor: 'rgba(252, 251, 248, 0.92)',
+        backdropFilter: 'blur(10px)',
         color: palette.ink,
         border: 'none',
         borderBottom: `1px solid ${palette.border}`,
       }}
     >
-      <Toolbar sx={{ justifyContent: 'space-between' }}>
+      <Toolbar sx={{ justifyContent: 'space-between', minHeight: 70 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <IconButton
             color="inherit"

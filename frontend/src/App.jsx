@@ -6,6 +6,7 @@ import Community from './pages/Community';
 import Dashboard from './pages/Dashboard';
 import InstallationDetail from './pages/InstallationDetail';
 import Installations from './pages/Installations';
+import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Readings from './pages/Readings';
 import Register from './pages/Register';
@@ -18,23 +19,22 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
 
           <Route
-            path="/"
             element={
               <ProtectedRoute>
                 <Layout />
               </ProtectedRoute>
             }
           >
-            <Route index element={<Navigate to="/dashboard" replace />} />
-            <Route path="dashboard" element={<Dashboard />} />
-            <Route path="installations" element={<Installations />} />
-            <Route path="installations/:id" element={<InstallationDetail />} />
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/installations" element={<Installations />} />
+            <Route path="/installations/:id" element={<InstallationDetail />} />
             <Route
-              path="readings"
+              path="/readings"
               element={
                 <ProtectedRoute allowedRoles={['PROSUMER', 'COORDINATOR']}>
                   <Readings />
@@ -42,7 +42,7 @@ export default function App() {
               }
             />
             <Route
-              path="review-queue"
+              path="/review-queue"
               element={
                 <ProtectedRoute allowedRoles={['COORDINATOR']}>
                   <ReviewQueue />
@@ -50,16 +50,16 @@ export default function App() {
               }
             />
             <Route
-              path="users"
+              path="/users"
               element={
                 <ProtectedRoute allowedRoles={['COORDINATOR']}>
                   <Users />
                 </ProtectedRoute>
               }
             />
-            <Route path="community" element={<Community />} />
+            <Route path="/community" element={<Community />} />
             <Route
-              path="reports"
+              path="/reports"
               element={
                 <ProtectedRoute allowedRoles={['COORDINATOR']}>
                   <Reports />
@@ -68,7 +68,7 @@ export default function App() {
             />
           </Route>
 
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

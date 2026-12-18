@@ -170,8 +170,8 @@ export default function Dashboard() {
         </Stack>
       </Box>
 
-      <Paper component="form" onSubmit={handleFilterSubmit} sx={{ p: 2 }}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
+      <Paper component="form" onSubmit={handleFilterSubmit} sx={{ p: 2.25 }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
           <TextField
             label="From date"
             type="date"

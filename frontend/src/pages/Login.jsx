@@ -2,10 +2,8 @@ import {
   Alert,
   Box,
   Button,
-  Container,
+  InputAdornment,
   Link,
-  Paper,
-  Stack,
   TextField,
   Typography,
 } from '@mui/material';
@@ -13,7 +11,26 @@ import { useState } from 'react';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router';
 import { getApiErrorMessage } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import ForestSplitPanel from '../components/ForestSplitPanel';
 import { palette } from '../theme';
+
+function MailIcon() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m3 7 9 6 9-6" />
+    </svg>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
 
 export default function Login() {
   const { login } = useAuth();
@@ -45,64 +62,134 @@ export default function Login() {
       sx={{
         minHeight: '100vh',
         display: 'grid',
-        placeItems: 'center',
+        gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
         backgroundColor: palette.bg,
-        py: 4,
       }}
     >
-      <Container maxWidth="xs">
-        <Paper sx={{ p: { xs: 3, sm: 4 } }}>
-          <Stack spacing={2.5}>
-            <Box>
-              <Typography variant="overline" sx={{ color: palette.moss, fontWeight: 700, letterSpacing: '0.08em' }}>
-                SunShare Cooperative
-              </Typography>
-              <Typography variant="h5" sx={{ mt: 0.5 }}>
-                Sign in to your energy ledger
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                Track solar generation, verify readings, and view neighborhood insights.
-              </Typography>
-            </Box>
+      <ForestSplitPanel
+        eyebrow="COOPERATIVE ENERGY LEDGER"
+        titleStart="Verified solar data for "
+        titleAccent="your community."
+        description="Sign in to submit meter readings with photographs, review installation utility bills, and inspect approved neighborhood totals."
+        footerTitle="Protected document & ledger access"
+        footerSubtitle="Role-verified · Coordinator reviewed"
+      />
 
-            {error && <Alert severity="error">{error}</Alert>}
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          p: { xs: 3, sm: 5, md: 7 },
+          backgroundColor: palette.bg,
+        }}
+      >
+        <Box sx={{ width: '100%', maxWidth: 440 }}>
+          <Typography
+            variant="h4"
+            sx={{
+              fontSize: { xs: '1.85rem', sm: '2.2rem' },
+              fontWeight: 800,
+              letterSpacing: '-0.025em',
+              color: palette.ink,
+            }}
+          >
+            Sign in to your ledger
+          </Typography>
+          <Typography variant="body1" color="text.secondary" fontWeight={600} sx={{ mt: 0.75, mb: 3 }}>
+            Access your installations, reading submissions, and verified cooperative insights.
+          </Typography>
 
-            <Box component="form" onSubmit={handleSubmit}>
-              <Stack spacing={2}>
+          {error && (
+            <Alert severity="error" sx={{ mb: 2.5 }}>
+              {error}
+            </Alert>
+          )}
+
+          <Box component="form" onSubmit={handleSubmit}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.25 }}>
+              <Box>
+                <Typography variant="caption" fontWeight={700} color="text.primary" sx={{ display: 'block', mb: 0.75 }}>
+                  Email address
+                </Typography>
                 <TextField
-                  label="Email address"
+                  placeholder="coordinator@sunshare.org"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   fullWidth
-                  size="small"
                   autoFocus
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start" sx={{ color: palette.inkSoft }}>
+                          <MailIcon />
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
                 />
+              </Box>
+
+              <Box>
+                <Typography variant="caption" fontWeight={700} color="text.primary" sx={{ display: 'block', mb: 0.75 }}>
+                  Password
+                </Typography>
                 <TextField
-                  label="Password"
+                  placeholder="Enter your password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   fullWidth
-                  size="small"
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start" sx={{ color: palette.inkSoft }}>
+                          <LockIcon />
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
                 />
-                <Button type="submit" variant="contained" size="large" disabled={submitting} fullWidth>
-                  {submitting ? 'Signing in...' : 'Sign in'}
-                </Button>
-              </Stack>
-            </Box>
+              </Box>
 
-            <Typography variant="body2" color="text.secondary" textAlign="center">
+              <Button
+                type="submit"
+                variant="contained"
+                size="large"
+                disabled={submitting}
+                fullWidth
+                sx={{ mt: 0.5, py: 1.5, fontSize: '1rem', fontWeight: 700 }}
+              >
+                {submitting ? 'Signing in...' : 'Sign in'}
+              </Button>
+            </Box>
+          </Box>
+
+          <Box
+            sx={{
+              mt: 3,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 1,
+            }}
+          >
+            <Link component={RouterLink} to="/" underline="hover" variant="body2" fontWeight={700} color="text.secondary">
+              ← Back to home
+            </Link>
+            <Typography variant="body2" fontWeight={600} color="text.secondary">
               New to SunShare?{' '}
-              <Link component={RouterLink} to="/register" fontWeight={600} sx={{ color: palette.moss }}>
+              <Link component={RouterLink} to="/register" fontWeight={700} sx={{ color: palette.moss }}>
                 Create an account
               </Link>
             </Typography>
-          </Stack>
-        </Paper>
-      </Container>
+          </Box>
+        </Box>
+      </Box>
     </Box>
   );
 }
