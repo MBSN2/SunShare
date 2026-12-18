@@ -12,6 +12,10 @@ import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
@@ -96,6 +100,13 @@ class SunShareIntegrationTest {
                 .andReturn();
 
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
+    }
+
+    private MockMultipartFile createSamplePng(String partName) throws IOException {
+        BufferedImage img = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        return new MockMultipartFile(partName, "meter.png", "image/png", out.toByteArray());
     }
 
     @Test
@@ -214,31 +225,29 @@ class SunShareIntegrationTest {
         long instId = createInstallation(prosumerToken, "SOLAR", 5.0, "NorthGrid");
 
         // Submit initial reading (valid, within capacity)
-        MvcResult submitRes = mockMvc.perform(post("/api/installations/" + instId + "/readings")
-                        .header("Authorization", "Bearer " + prosumerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "periodStart", "2026-01-01",
-                                "periodEnd", "2026-01-31",
-                                "generationKwh", 450.0,
-                                "consumptionKwh", 300.0
-                        ))))
+        MvcResult submitRes = mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
+                        .file(createSamplePng("image"))
+                        .param("periodStart", "2026-01-01")
+                        .param("periodEnd", "2026-01-31")
+                        .param("generationKwh", "450.0")
+                        .param("consumptionKwh", "300.0")
+                        .header("Authorization", "Bearer " + prosumerToken))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.hasImage").value(true))
+                .andExpect(jsonPath("$.anomalyDetected").value(false))
                 .andExpect(jsonPath("$.qualityFlag").value(nullValue()))
                 .andReturn();
         long reading1Id = objectMapper.readTree(submitRes.getResponse().getContentAsString()).get("id").asLong();
 
         // Duplicate PENDING submission -> 409 Conflict
-        mockMvc.perform(post("/api/installations/" + instId + "/readings")
-                        .header("Authorization", "Bearer " + prosumerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "periodStart", "2026-01-01",
-                                "periodEnd", "2026-01-31",
-                                "generationKwh", 460.0,
-                                "consumptionKwh", 300.0
-                        ))))
+        mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
+                        .file(createSamplePng("image"))
+                        .param("periodStart", "2026-01-01")
+                        .param("periodEnd", "2026-01-31")
+                        .param("generationKwh", "460.0")
+                        .param("consumptionKwh", "300.0")
+                        .header("Authorization", "Bearer " + prosumerToken))
                 .andExpect(status().isConflict());
 
         // Insights BEFORE approval must NOT count PENDING reading for this installation
@@ -283,28 +292,24 @@ class SunShareIntegrationTest {
                 .andExpect(jsonPath("$.totalSelfConsumptionKwh").value(300.0));
 
         // Submitting for same APPROVED period WITHOUT correctionReason -> 409 Conflict
-        mockMvc.perform(post("/api/installations/" + instId + "/readings")
-                        .header("Authorization", "Bearer " + prosumerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "periodStart", "2026-01-01",
-                                "periodEnd", "2026-01-31",
-                                "generationKwh", 500.0,
-                                "consumptionKwh", 320.0
-                        ))))
+        mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
+                        .file(createSamplePng("image"))
+                        .param("periodStart", "2026-01-01")
+                        .param("periodEnd", "2026-01-31")
+                        .param("generationKwh", "500.0")
+                        .param("consumptionKwh", "320.0")
+                        .header("Authorization", "Bearer " + prosumerToken))
                 .andExpect(status().isConflict());
 
         // Submitting correction WITH correctionReason -> PENDING with supersedesReadingId
-        MvcResult corrRes = mockMvc.perform(post("/api/installations/" + instId + "/readings")
-                        .header("Authorization", "Bearer " + prosumerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "periodStart", "2026-01-01",
-                                "periodEnd", "2026-01-31",
-                                "generationKwh", 500.0,
-                                "consumptionKwh", 320.0,
-                                "correctionReason", "Updated after inverter firmware sync"
-                        ))))
+        MvcResult corrRes = mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
+                        .file(createSamplePng("image"))
+                        .param("periodStart", "2026-01-01")
+                        .param("periodEnd", "2026-01-31")
+                        .param("generationKwh", "500.0")
+                        .param("consumptionKwh", "320.0")
+                        .param("correctionReason", "Updated after inverter firmware sync")
+                        .header("Authorization", "Bearer " + prosumerToken))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.supersedesReadingId").value(reading1Id))
@@ -331,17 +336,17 @@ class SunShareIntegrationTest {
                 .andExpect(jsonPath("$.approvedReadingsCount").value(1))
                 .andExpect(jsonPath("$.totalGenerationKwh").value(500.0));
 
-        // Quality flag: EXCEEDS_CAPACITY (5 kW * 12h * 28d = 1680 kWh max; 2500 kWh flags EXCEEDS_CAPACITY)
-        mockMvc.perform(post("/api/installations/" + instId + "/readings")
-                        .header("Authorization", "Bearer " + prosumerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "periodStart", "2026-03-01",
-                                "periodEnd", "2026-03-31",
-                                "generationKwh", 3000.0,
-                                "consumptionKwh", 250.0
-                        ))))
+        // Quality flag: EXCEEDS_CAPACITY (5 kW * 12h * 31d = 1860 kWh max; 3000 kWh flags EXCEEDS_CAPACITY)
+        mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
+                        .file(createSamplePng("image"))
+                        .param("periodStart", "2026-03-01")
+                        .param("periodEnd", "2026-03-31")
+                        .param("generationKwh", "3000.0")
+                        .param("consumptionKwh", "250.0")
+                        .header("Authorization", "Bearer " + prosumerToken))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.anomalyDetected").value(true))
                 .andExpect(jsonPath("$.qualityFlag").value("EXCEEDS_CAPACITY"))
                 .andExpect(jsonPath("$.qualityNote", containsString("Gap of 28 day(s)")));
     }
@@ -428,15 +433,13 @@ class SunShareIntegrationTest {
 
         // Create & approve reading in SouthZone
         long instId = createInstallation(prosumerToken, "SOLAR", 8.0, "SouthZone");
-        MvcResult readingRes = mockMvc.perform(post("/api/installations/" + instId + "/readings")
-                        .header("Authorization", "Bearer " + prosumerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "periodStart", "2026-05-01",
-                                "periodEnd", "2026-05-31",
-                                "generationKwh", 800.0,
-                                "consumptionKwh", 500.0
-                        ))))
+        MvcResult readingRes = mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
+                        .file(createSamplePng("image"))
+                        .param("periodStart", "2026-05-01")
+                        .param("periodEnd", "2026-05-31")
+                        .param("generationKwh", "800.0")
+                        .param("consumptionKwh", "500.0")
+                        .header("Authorization", "Bearer " + prosumerToken))
                 .andExpect(status().isCreated())
                 .andReturn();
         long readingId = objectMapper.readTree(readingRes.getResponse().getContentAsString()).get("id").asLong();

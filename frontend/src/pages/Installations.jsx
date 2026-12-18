@@ -7,6 +7,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   FormControlLabel,
   MenuItem,
   Paper,
@@ -21,12 +22,15 @@ import { installationsApi } from '../api/installations';
 import { useAuth } from '../auth/AuthContext';
 import DataTable from '../components/DataTable';
 import StatusChip from '../components/StatusChip';
+import { palette } from '../theme';
 
 const EMPTY_FORM = {
   type: 'SOLAR',
   capacityKw: '',
   commissionedOn: '',
   area: '',
+  serviceConnectionNumber: '',
+  meterNumber: '',
 };
 
 export default function Installations() {
@@ -41,8 +45,16 @@ export default function Installations() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [billFile, setBillFile] = useState(null);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const [billDialogInst, setBillDialogInst] = useState(null);
+  const [billHistory, setBillHistory] = useState([]);
+  const [billsLoading, setBillsLoading] = useState(false);
+  const [billError, setBillError] = useState('');
+  const [replacementBillFile, setReplacementBillFile] = useState(null);
+  const [uploadingBill, setUploadingBill] = useState(false);
 
   const loadInstallations = useCallback(async () => {
     setLoading(true);
@@ -89,6 +101,7 @@ export default function Installations() {
   const openCreate = () => {
     setEditingId(null);
     setForm(EMPTY_FORM);
+    setBillFile(null);
     setFormError('');
     setDialogOpen(true);
   };
@@ -100,7 +113,10 @@ export default function Installations() {
       capacityKw: row.capacityKw != null ? String(row.capacityKw) : '',
       commissionedOn: row.commissionedOn || '',
       area: row.area,
+      serviceConnectionNumber: row.serviceConnectionNumber || '',
+      meterNumber: row.meterNumber || '',
     });
+    setBillFile(null);
     setFormError('');
     setDialogOpen(true);
   };
@@ -108,6 +124,10 @@ export default function Installations() {
   const handleSave = async (e) => {
     e.preventDefault();
     setFormError('');
+    if (!editingId && !billFile) {
+      setFormError('Please upload your latest electricity bill (PDF, JPG, JPEG, or PNG).');
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -115,11 +135,13 @@ export default function Installations() {
         capacityKw: form.type === 'SOLAR' && form.capacityKw ? Number(form.capacityKw) : null,
         commissionedOn: form.commissionedOn || null,
         area: form.area.trim(),
+        serviceConnectionNumber: form.serviceConnectionNumber.trim() || null,
+        meterNumber: form.meterNumber.trim() || null,
       };
       if (editingId) {
         await installationsApi.update(editingId, payload);
       } else {
-        await installationsApi.create(payload);
+        await installationsApi.create(payload, billFile);
       }
       setDialogOpen(false);
       await loadInstallations();
@@ -140,6 +162,53 @@ export default function Installations() {
     }
   };
 
+  const openBillDialog = async (row) => {
+    setBillDialogInst(row);
+    setReplacementBillFile(null);
+    setBillError('');
+    setBillsLoading(true);
+    try {
+      const list = await installationsApi.listBills(row.id);
+      setBillHistory(list);
+    } catch (err) {
+      setBillError(getApiErrorMessage(err, 'Failed to load electricity bills'));
+    } finally {
+      setBillsLoading(false);
+    }
+  };
+
+  const handleReplaceBill = async (e) => {
+    e.preventDefault();
+    if (!billDialogInst || !replacementBillFile) {
+      setBillError('Select a PDF, JPG, JPEG, or PNG electricity bill file first.');
+      return;
+    }
+    setUploadingBill(true);
+    setBillError('');
+    try {
+      await installationsApi.uploadBill(billDialogInst.id, replacementBillFile);
+      setReplacementBillFile(null);
+      const list = await installationsApi.listBills(billDialogInst.id);
+      setBillHistory(list);
+      await loadInstallations();
+    } catch (err) {
+      setBillError(getApiErrorMessage(err, 'Failed to upload electricity bill'));
+    } finally {
+      setUploadingBill(false);
+    }
+  };
+
+  const handleOpenBillFile = async (installationId, billId) => {
+    setBillError('');
+    try {
+      const { blobUrl } = await installationsApi.fetchBillBlob(installationId, billId);
+      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    } catch (err) {
+      setBillError(getApiErrorMessage(err, 'Unable to open electricity bill file'));
+    }
+  };
+
   const canRegister = hasRole('PROSUMER', 'COORDINATOR');
 
   const columns = [
@@ -157,9 +226,21 @@ export default function Installations() {
       render: (r) => (r.capacityKw != null ? `${Number(r.capacityKw).toFixed(2)} kW` : '—'),
     },
     {
-      key: 'commissionedOn',
-      label: 'Commissioned',
-      render: (r) => r.commissionedOn || '—',
+      key: 'meterNumber',
+      label: 'Meter / SC No.',
+      render: (r) =>
+        r.meterNumber || r.serviceConnectionNumber
+          ? `${r.meterNumber || '—'} / ${r.serviceConnectionNumber || '—'}`
+          : '—',
+    },
+    {
+      key: 'hasActiveBill',
+      label: 'Electricity Bill',
+      render: (r) => (
+        <Typography variant="caption" color={r.hasActiveBill ? 'success.main' : 'text.secondary'}>
+          {r.hasActiveBill ? 'Uploaded' : 'None'}
+        </Typography>
+      ),
     },
     { key: 'ownerName', label: 'Owner' },
     {
@@ -175,6 +256,9 @@ export default function Installations() {
             </Button>
             {canModify && (
               <>
+                <Button size="small" onClick={() => openBillDialog(r)}>
+                  Bills
+                </Button>
                 <Button size="small" onClick={() => openEdit(r)}>
                   Edit
                 </Button>
@@ -195,7 +279,7 @@ export default function Installations() {
         <Box>
           <Typography variant="h4">Installations & Meters</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            Solar PV arrays and neighborhood consumption meters participating in SunShare.
+            Solar PV arrays, consumption meters, and linked electricity bills participating in SunShare.
           </Typography>
         </Box>
         {canRegister && (
@@ -292,17 +376,147 @@ export default function Installations() {
                 size="small"
                 fullWidth
               />
+              <TextField
+                label="Service Connection / Consumer Number"
+                value={form.serviceConnectionNumber}
+                onChange={(e) => setForm((prev) => ({ ...prev, serviceConnectionNumber: e.target.value }))}
+                placeholder="Optional (used to verify against electricity bill)"
+                size="small"
+                fullWidth
+              />
+              <TextField
+                label="Registered Meter Number"
+                value={form.meterNumber}
+                onChange={(e) => setForm((prev) => ({ ...prev, meterNumber: e.target.value }))}
+                placeholder="Optional (used to match meter photo and bill)"
+                size="small"
+                fullWidth
+              />
+              {!editingId && (
+                <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
+                  <Button variant="outlined" component="label" size="small">
+                    Upload Electricity Bill (PDF / JPG / PNG)
+                    <input
+                      type="file"
+                      accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+                      hidden
+                      onChange={(e) => setBillFile(e.target.files?.[0] || null)}
+                    />
+                  </Button>
+                  <Typography variant="body2" color={billFile ? 'text.primary' : 'text.secondary'}>
+                    {billFile ? `Selected: ${billFile.name}` : 'Required latest electricity bill'}
+                  </Typography>
+                </Stack>
+              )}
             </Stack>
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2.5 }}>
             <Button onClick={() => setDialogOpen(false)} color="inherit">
               Cancel
             </Button>
-            <Button type="submit" variant="contained" disabled={saving}>
+            <Button type="submit" variant="contained" disabled={saving || (!editingId && !billFile)}>
               {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Register'}
             </Button>
           </DialogActions>
         </Box>
+      </Dialog>
+
+      <Dialog open={Boolean(billDialogInst)} onClose={() => setBillDialogInst(null)} maxWidth="md" fullWidth>
+        <DialogTitle>
+          Electricity Bills — Installation #{billDialogInst?.id} ({billDialogInst?.area})
+        </DialogTitle>
+        <DialogContent>
+          <Stack spacing={2.5} sx={{ mt: 1 }}>
+            {billError && <Alert severity="error">{billError}</Alert>}
+
+            <Box component="form" onSubmit={handleReplaceBill}>
+              <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
+                <Button variant="outlined" component="label" size="small">
+                  Choose Replacement Bill (PDF / JPG / PNG)
+                  <input
+                    type="file"
+                    accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+                    hidden
+                    onChange={(e) => setReplacementBillFile(e.target.files?.[0] || null)}
+                  />
+                </Button>
+                <Typography variant="body2" color="text.secondary">
+                  {replacementBillFile ? replacementBillFile.name : 'No file selected'}
+                </Typography>
+                <Button
+                  type="submit"
+                  variant="contained"
+                  size="small"
+                  disabled={uploadingBill || !replacementBillFile}
+                >
+                  {uploadingBill ? 'Uploading...' : 'Upload / Update Bill'}
+                </Button>
+              </Stack>
+            </Box>
+
+            <Divider />
+
+            {billsLoading ? (
+              <Typography variant="body2" color="text.secondary">
+                Loading bill history...
+              </Typography>
+            ) : billHistory.length === 0 ? (
+              <Typography variant="body2" color="text.secondary">
+                No electricity bills uploaded for this installation yet.
+              </Typography>
+            ) : (
+              <Stack spacing={1.5}>
+                {billHistory.map((bill) => (
+                  <Paper key={bill.id} sx={{ p: 2, backgroundColor: palette.surfaceAlt }}>
+                    <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1}>
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        <Typography variant="subtitle2">
+                          #{bill.id} — {bill.originalFilename}
+                        </Typography>
+                        <StatusChip value={bill.active ? 'APPROVED' : 'SUPERSEDED'} />
+                        <StatusChip value={bill.ocrStatus} variant="outlined" />
+                      </Stack>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => handleOpenBillFile(billDialogInst.id, bill.id)}
+                      >
+                        View File
+                      </Button>
+                    </Stack>
+                    <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                      Uploaded: {new Date(bill.uploadedAt).toLocaleString()}
+                      {bill.supersededAt ? ` · Superseded: ${new Date(bill.supersededAt).toLocaleString()}` : ''}
+                    </Typography>
+                    <Typography variant="body2" sx={{ mt: 1 }}>
+                      <strong>Consumer:</strong> {bill.extractedConsumerName || 'Unavailable'} ·{' '}
+                      <strong>SC No:</strong> {bill.extractedConsumerNumber || 'Unavailable'} ·{' '}
+                      <strong>Meter No:</strong> {bill.extractedMeterNumber || 'Unavailable'} ·{' '}
+                      <strong>Period:</strong> {bill.extractedBillingPeriod || 'Unavailable'}
+                    </Typography>
+                    {(bill.extractedUnitsConsumed != null || bill.extractedImportUnits != null || bill.extractedExportUnits != null) && (
+                      <Typography variant="body2">
+                        <strong>Units Consumed:</strong> {bill.extractedUnitsConsumed ?? '—'} ·{' '}
+                        <strong>Import:</strong> {bill.extractedImportUnits ?? '—'} ·{' '}
+                        <strong>Export:</strong> {bill.extractedExportUnits ?? '—'}
+                      </Typography>
+                    )}
+                    {bill.ocrRawNotes && (
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                        OCR Note: {bill.ocrRawNotes}
+                      </Typography>
+                    )}
+                  </Paper>
+                ))}
+              </Stack>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setBillDialogInst(null)} color="inherit">
+            Close
+          </Button>
+        </DialogActions>
       </Dialog>
     </Stack>
   );

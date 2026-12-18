@@ -39,6 +39,7 @@ export default function Readings() {
     supersedesReadingId: null,
     correctionReason: '',
   });
+  const [meterImage, setMeterImage] = useState(null);
   const [manualSubmitting, setManualSubmitting] = useState(false);
 
   const [csvFile, setCsvFile] = useState(null);
@@ -122,22 +123,38 @@ export default function Readings() {
       setFeedback({ type: 'error', message: 'Please register or select an installation first.' });
       return;
     }
+    if (!meterImage) {
+      setFeedback({ type: 'error', message: 'Please upload a JPG, JPEG, or PNG photograph of your meter or inverter.' });
+      return;
+    }
     setManualSubmitting(true);
     setFeedback({ type: '', message: '' });
     try {
-      const created = await readingsApi.submit(selectedInstId, {
-        periodStart: manualForm.periodStart,
-        periodEnd: manualForm.periodEnd,
-        generationKwh: Number(manualForm.generationKwh),
-        consumptionKwh: Number(manualForm.consumptionKwh),
-        supersedesReadingId: manualForm.supersedesReadingId,
-        correctionReason: manualForm.correctionReason.trim() || null,
-      });
+      const created = await readingsApi.submit(
+        selectedInstId,
+        {
+          periodStart: manualForm.periodStart,
+          periodEnd: manualForm.periodEnd,
+          generationKwh: Number(manualForm.generationKwh),
+          consumptionKwh: Number(manualForm.consumptionKwh),
+          supersedesReadingId: manualForm.supersedesReadingId,
+          correctionReason: manualForm.correctionReason.trim() || null,
+        },
+        meterImage
+      );
+      const hasAnomaly = created.anomalyDetected || Boolean(created.qualityFlag);
+      const hasMismatch = created.verificationStatus === 'MISMATCH';
+      const warningList =
+        created.verificationWarnings?.length > 0
+          ? created.verificationWarnings
+          : created.anomalyReasons || [];
+      const reasonText =
+        warningList.length > 0 ? warningList.join(' | ') : created.qualityNote;
       setFeedback({
-        type: created.qualityFlag ? 'warning' : 'success',
-        message: created.qualityFlag
-          ? `Reading #${created.id} submitted as PENDING with quality flag ${created.qualityFlag}: ${created.qualityNote}`
-          : `Reading #${created.id} submitted as PENDING for coordinator review.`,
+        type: hasAnomaly || hasMismatch ? 'warning' : 'success',
+        message: reasonText
+          ? `Reading #${created.id} submitted as PENDING (${created.verificationStatus || 'OCR_PENDING'}): ${reasonText}`
+          : `Reading #${created.id} submitted as PENDING with photograph (${created.verificationStatus || 'VERIFIED'}) for coordinator review.`,
       });
       setManualForm({
         periodStart: '',
@@ -147,6 +164,7 @@ export default function Readings() {
         supersedesReadingId: null,
         correctionReason: '',
       });
+      setMeterImage(null);
       await loadMyReadings();
     } catch (err) {
       setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Unable to submit reading') });
@@ -258,15 +276,51 @@ export default function Readings() {
     },
     {
       key: 'qualityFlag',
-      label: 'Quality',
+      label: 'Anomaly / Quality',
       render: (r) =>
-        r.qualityFlag ? (
-          <StatusChip value={r.qualityFlag} variant="outlined" />
+        r.anomalyDetected || r.qualityFlag ? (
+          <Stack spacing={0.5}>
+            <StatusChip value={r.qualityFlag || 'ANOMALY'} variant="outlined" />
+            {r.anomalyReasons?.length > 0 && (
+              <Typography variant="caption" color="text.secondary">
+                {r.anomalyReasons[0]}
+              </Typography>
+            )}
+          </Stack>
         ) : (
           <Typography variant="caption" color="text.secondary">
             Clean
           </Typography>
         ),
+    },
+    {
+      key: 'verificationStatus',
+      label: 'Verification',
+      render: (r) => (
+        <Stack spacing={0.5}>
+          {r.verificationStatus ? (
+            <StatusChip value={r.verificationStatus} variant="outlined" />
+          ) : (
+            <Typography variant="caption" color="text.secondary">
+              —
+            </Typography>
+          )}
+          {r.verificationWarnings?.length > 0 && (
+            <Typography variant="caption" color="text.secondary">
+              {r.verificationWarnings[0]}
+            </Typography>
+          )}
+        </Stack>
+      ),
+    },
+    {
+      key: 'hasImage',
+      label: 'Photo',
+      render: (r) => (
+        <Typography variant="caption" color={r.hasImage ? 'success.main' : 'text.secondary'}>
+          {r.hasImage ? 'Uploaded' : '—'}
+        </Typography>
+      ),
     },
     {
       key: 'actions',
@@ -393,11 +447,27 @@ export default function Readings() {
                   />
                 </Grid>
                 <Grid size={{ xs: 12 }}>
+                  <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
+                    <Button variant="outlined" component="label" size="small">
+                      Upload Meter / Inverter Photo (JPG/PNG)
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+                        hidden
+                        onChange={(e) => setMeterImage(e.target.files?.[0] || null)}
+                      />
+                    </Button>
+                    <Typography variant="body2" color={meterImage ? 'text.primary' : 'text.secondary'}>
+                      {meterImage ? `Selected: ${meterImage.name}` : 'Required photograph (max 5 MB)'}
+                    </Typography>
+                  </Stack>
+                </Grid>
+                <Grid size={{ xs: 12 }}>
                   <Stack direction="row" spacing={1.5}>
                     <Button
                       type="submit"
                       variant="contained"
-                      disabled={manualSubmitting || installations.length === 0}
+                      disabled={manualSubmitting || installations.length === 0 || !meterImage}
                     >
                       {manualSubmitting
                         ? 'Submitting...'

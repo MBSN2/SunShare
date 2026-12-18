@@ -6,6 +6,8 @@ import com.sunshare.common.BadRequestException;
 import com.sunshare.common.ConflictException;
 import com.sunshare.common.ResourceNotFoundException;
 import com.sunshare.installation.Installation;
+import com.sunshare.installation.InstallationBill;
+import com.sunshare.installation.InstallationBillRepository;
 import com.sunshare.installation.InstallationRepository;
 import com.sunshare.installation.InstallationType;
 import com.sunshare.notification.NotificationService;
@@ -30,8 +32,8 @@ import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -40,24 +42,46 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ReadingService {
 
-    private static final BigDecimal MAX_REALISTIC_HOURS_PER_DAY = BigDecimal.valueOf(12);
-    private static final BigDecimal JUMP_MULTIPLIER = BigDecimal.valueOf(3);
-    private static final BigDecimal DROP_RATIO = new BigDecimal("0.20");
-    private static final BigDecimal DROP_BASELINE_MIN = BigDecimal.TEN;
-
     private final ReadingRepository readingRepository;
     private final ReadingReviewRepository readingReviewRepository;
     private final InstallationRepository installationRepository;
+    private final InstallationBillRepository installationBillRepository;
     private final NotificationService notificationService;
     private final SecurityUtils securityUtils;
+    private final ReadingImageStorageService imageStorageService;
+    private final AnomalyDetectionService anomalyDetectionService;
+    private final OcrService ocrService;
 
     @Transactional
     public ReadingDtos.ReadingResponse submitReading(
             Long installationId,
-            ReadingDtos.SubmitReadingRequest request) {
+            ReadingDtos.SubmitReadingRequest request,
+            MultipartFile imageFile) {
         Installation installation = loadAndAuthorizeSubmission(installationId);
-        EnergyReading saved = createPendingReading(installation, request, ReadingSource.MANUAL);
-        return ReadingDtos.ReadingResponse.from(saved, null);
+        validateReadingRequest(installation, request);
+        EnergyReading supersedes = validateNoConflictsAndResolveSupersedes(installation.getId(), request);
+
+        ReadingImageStorageService.StoredImage storedImage = imageStorageService.store(imageFile);
+        try {
+            InstallationBill activeBill = installationBillRepository
+                    .findFirstByInstallationIdAndActiveTrueOrderByUploadedAtDesc(installation.getId())
+                    .orElse(null);
+            OcrService.MeterOcrResult meterOcr = safeExtractMeterOcr(storedImage);
+
+            EnergyReading saved = createPendingReading(
+                    installation,
+                    request,
+                    ReadingSource.MANUAL,
+                    storedImage.storedReference(),
+                    activeBill,
+                    meterOcr,
+                    supersedes
+            );
+            return ReadingDtos.ReadingResponse.from(saved, null);
+        } catch (RuntimeException ex) {
+            imageStorageService.deleteQuietly(storedImage.storedReference());
+            throw ex;
+        }
     }
 
     @Transactional
@@ -113,7 +137,20 @@ public class ReadingService {
                             null,
                             correctionReason
                     );
-                    EnergyReading saved = createPendingReading(installation, rowRequest, ReadingSource.CSV);
+                    validateReadingRequest(installation, rowRequest);
+                    EnergyReading supersedes = validateNoConflictsAndResolveSupersedes(installation.getId(), rowRequest);
+                    InstallationBill activeBill = installationBillRepository
+                            .findFirstByInstallationIdAndActiveTrueOrderByUploadedAtDesc(installation.getId())
+                            .orElse(null);
+                    EnergyReading saved = createPendingReading(
+                            installation,
+                            rowRequest,
+                            ReadingSource.CSV,
+                            null,
+                            activeBill,
+                            null,
+                            supersedes
+                    );
                     imported.add(ReadingDtos.ReadingResponse.from(saved, null));
                 } catch (Exception ex) {
                     errors.add(new ReadingDtos.CsvRowError(rowNum, rawStart, ex.getMessage()));
@@ -136,6 +173,33 @@ public class ReadingService {
                 imported,
                 errors
         );
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReadingDtos.ReadingResponse> listPendingReadings() {
+        UserPrincipal principal = securityUtils.getCurrentPrincipal();
+        if (principal.getRole() != Role.COORDINATOR) {
+            throw new AccessDeniedException("Only coordinators can view the pending review queue");
+        }
+        List<EnergyReading> pending = readingRepository.findPendingDetailed();
+        return pending.stream()
+                .map(r -> ReadingDtos.ReadingResponse.from(r, null))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ReadingImageStorageService.LoadedImage loadReadingImage(Long readingId) {
+        EnergyReading reading = readingRepository.findByIdWithInstallationAndOwner(readingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Energy reading not found: " + readingId));
+
+        UserPrincipal principal = securityUtils.getCurrentPrincipal();
+        boolean isCoordinator = principal.getRole() == Role.COORDINATOR;
+        boolean isOwner = reading.getInstallation().getOwner().getId().equals(principal.getId());
+        if (!isCoordinator && !isOwner) {
+            throw new AccessDeniedException("Only coordinators or the installation owner can view this photograph");
+        }
+
+        return imageStorageService.load(reading.getImagePath());
     }
 
     @Transactional(readOnly = true)
@@ -205,14 +269,19 @@ public class ReadingService {
         EnergyReading reading = readingRepository.findByIdWithInstallationAndOwner(readingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Energy reading not found: " + readingId));
 
+        User reviewer = securityUtils.getCurrentUser();
+        if (reviewer.getRole() != Role.COORDINATOR) {
+            throw new AccessDeniedException("Only coordinators can review energy readings");
+        }
+        if (reading.getInstallation().getOwner().getId().equals(reviewer.getId())) {
+            throw new AccessDeniedException("Installation owners cannot review their own readings");
+        }
         if (reading.getStatus() != ReadingStatus.PENDING) {
             throw new ConflictException("Only PENDING readings can be reviewed (current status: " + reading.getStatus() + ")");
         }
         if (request.version() != null && !request.version().equals(reading.getVersion())) {
             throw new ConflictException("Reading has been modified concurrently. Please refresh and retry.");
         }
-
-        User reviewer = securityUtils.getCurrentUser();
 
         if (request.decision() == ReviewDecision.APPROVED) {
             EnergyReading priorApproved = reading.getSupersedesReading();
@@ -241,7 +310,7 @@ public class ReadingService {
                 .reading(savedReading)
                 .reviewer(reviewer)
                 .decision(request.decision())
-                .comment(request.comment() != null && !request.comment().isBlank() ? request.comment().trim() : null)
+                .comment(trimToNull(request.comment()))
                 .build();
         ReadingReview savedReview = readingReviewRepository.save(review);
 
@@ -268,6 +337,9 @@ public class ReadingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Installation not found: " + installationId));
 
         UserPrincipal principal = securityUtils.getCurrentPrincipal();
+        if (principal.getRole() == Role.MEMBER) {
+            throw new AccessDeniedException("Members cannot submit energy readings");
+        }
         boolean isOwner = installation.getOwner().getId().equals(principal.getId());
         boolean isCoordinator = principal.getRole() == Role.COORDINATOR;
         if (!isOwner && !isCoordinator) {
@@ -279,19 +351,24 @@ public class ReadingService {
     private EnergyReading createPendingReading(
             Installation installation,
             ReadingDtos.SubmitReadingRequest request,
-            ReadingSource source) {
-        validateReadingRequest(installation, request);
+            ReadingSource source,
+            String imagePath,
+            InstallationBill activeBill,
+            OcrService.MeterOcrResult meterOcr,
+            EnergyReading supersedes) {
 
-        if (readingRepository.findByInstallationIdAndPeriodStartAndPendingSlot(
-                installation.getId(), request.periodStart(), 1).isPresent()) {
-            throw new ConflictException(
-                    "A PENDING reading already exists for installation #" + installation.getId()
-                            + " starting " + request.periodStart());
-        }
+        AnomalyDetectionService.VerificationAssessment verification = anomalyDetectionService.verifySubmission(
+                installation,
+                activeBill,
+                request.periodStart(),
+                request.periodEnd(),
+                request.generationKwh(),
+                request.consumptionKwh(),
+                meterOcr
+        );
+        AnomalyDetectionService.AnomalyAssessment anomaly = verification.anomaly();
 
-        EnergyReading supersedes = resolveSupersedesTarget(installation.getId(), request);
-        QualityAssessment quality = assessQuality(installation, request);
-
+        Instant now = Instant.now();
         EnergyReading reading = EnergyReading.builder()
                 .installation(installation)
                 .periodStart(request.periodStart())
@@ -300,24 +377,87 @@ public class ReadingService {
                 .consumptionKwh(request.consumptionKwh().setScale(3, RoundingMode.HALF_UP))
                 .status(ReadingStatus.PENDING)
                 .source(source)
+                .imagePath(imagePath)
+                .bill(activeBill)
+                .submittedAt(now)
                 .pendingSlot(1)
                 .approvedSlot(null)
                 .supersedesReading(supersedes)
                 .correctionReason(trimToNull(request.correctionReason()))
-                .qualityFlag(quality.flag())
-                .qualityNote(quality.note())
+                .qualityFlag(anomaly.primaryFlag())
+                .qualityNote(anomaly.summaryNote())
+                .anomalyDetected(anomaly.anomalyDetected())
+                .anomalyReasons(anomaly.serializedReasons())
+                .meterOcrStatus(meterOcr != null ? meterOcr.status() : VerificationStatus.OCR_PENDING)
+                .extractedMeterNumber(meterOcr != null ? trimToNull(meterOcr.meterNumber()) : null)
+                .extractedMeterReading(meterOcr != null ? meterOcr.displayedReading() : null)
+                .extractedMeterUnit(meterOcr != null ? trimToNull(meterOcr.unit()) : null)
+                .meterOcrNotes(meterOcr != null ? trimToNull(meterOcr.notes()) : null)
+                .verificationStatus(verification.verificationStatus())
+                .verificationWarnings(verification.serializedWarnings())
                 .build();
 
         return readingRepository.save(reading);
     }
 
+    private OcrService.MeterOcrResult safeExtractMeterOcr(ReadingImageStorageService.StoredImage storedImage) {
+        try {
+            OcrService.MeterOcrResult result = ocrService.extractMeterPhoto(
+                    storedImage.bytes(), storedImage.mediaType().toString());
+            return result != null ? result : OcrService.MeterOcrResult.failed("OCR service returned null");
+        } catch (Exception ex) {
+            return OcrService.MeterOcrResult.failed("Meter OCR failed: " + ex.getMessage());
+        }
+    }
+
+    private EnergyReading validateNoConflictsAndResolveSupersedes(
+            Long installationId,
+            ReadingDtos.SubmitReadingRequest request) {
+        if (readingRepository.findByInstallationIdAndPeriodStartAndPendingSlot(
+                installationId, request.periodStart(), 1).isPresent()) {
+            throw new ConflictException(
+                    "A PENDING reading already exists for installation #" + installationId
+                            + " starting " + request.periodStart());
+        }
+
+        List<EnergyReading> overlappingPending = readingRepository.findOverlappingPending(
+                installationId, request.periodStart(), request.periodEnd());
+        if (!overlappingPending.isEmpty()) {
+            throw new ConflictException(
+                    "A PENDING reading overlaps period " + request.periodStart()
+                            + " to " + request.periodEnd() + " for installation #" + installationId);
+        }
+
+        EnergyReading supersedes = resolveSupersedesTarget(installationId, request);
+
+        List<EnergyReading> overlappingApproved = readingRepository.findOverlappingApproved(
+                installationId, request.periodStart(), request.periodEnd());
+        for (EnergyReading existingApproved : overlappingApproved) {
+            if (supersedes == null || !existingApproved.getId().equals(supersedes.getId())) {
+                throw new ConflictException(
+                        "An APPROVED reading overlaps period " + request.periodStart()
+                                + " to " + request.periodEnd() + " for installation #" + installationId);
+            }
+        }
+        return supersedes;
+    }
+
     private void validateReadingRequest(Installation installation, ReadingDtos.SubmitReadingRequest request) {
+        if (request.periodStart() == null || request.periodEnd() == null) {
+            throw new BadRequestException("periodStart and periodEnd are required");
+        }
+        if (request.generationKwh() == null || request.consumptionKwh() == null) {
+            throw new BadRequestException("generationKwh and consumptionKwh are required");
+        }
         if (request.periodEnd().isBefore(request.periodStart())) {
             throw new BadRequestException("periodEnd must be on or after periodStart");
         }
         if (request.generationKwh().compareTo(BigDecimal.ZERO) < 0
                 || request.consumptionKwh().compareTo(BigDecimal.ZERO) < 0) {
             throw new BadRequestException("generationKwh and consumptionKwh must be non-negative");
+        }
+        if (request.correctionReason() != null && request.correctionReason().trim().length() > 500) {
+            throw new BadRequestException("correctionReason must not exceed 500 characters");
         }
         if (installation.getType() == InstallationType.CONSUMPTION_METER
                 && request.generationKwh().compareTo(BigDecimal.ZERO) > 0) {
@@ -358,70 +498,6 @@ public class ReadingService {
         }
 
         return null;
-    }
-
-    private QualityAssessment assessQuality(Installation installation, ReadingDtos.SubmitReadingRequest request) {
-        List<String> flags = new ArrayList<>();
-        List<String> notes = new ArrayList<>();
-
-        long days = ChronoUnit.DAYS.between(request.periodStart(), request.periodEnd()) + 1;
-        if (installation.getType() == InstallationType.SOLAR && installation.getCapacityKw() != null) {
-            BigDecimal maxExpected = installation.getCapacityKw()
-                    .multiply(MAX_REALISTIC_HOURS_PER_DAY)
-                    .multiply(BigDecimal.valueOf(days));
-            if (request.generationKwh().compareTo(maxExpected) > 0) {
-                flags.add(QualityFlag.EXCEEDS_CAPACITY);
-                notes.add(String.format(
-                        "Generation %.2f kWh exceeds capacity threshold %.2f kWh (%s kW x 12h x %d days)",
-                        request.generationKwh(), maxExpected, installation.getCapacityKw(), days));
-            }
-        }
-
-        Optional<EnergyReading> priorOpt = readingRepository
-                .findFirstByInstallationIdAndStatusAndPeriodStartLessThanOrderByPeriodEndDesc(
-                        installation.getId(), ReadingStatus.APPROVED, request.periodStart());
-
-        if (priorOpt.isPresent()) {
-            EnergyReading prior = priorOpt.get();
-            boolean genJump = isAnomalousJump(prior.getGenerationKwh(), request.generationKwh());
-            boolean consJump = isAnomalousJump(prior.getConsumptionKwh(), request.consumptionKwh());
-            if (genJump || consJump) {
-                flags.add(QualityFlag.JUMP);
-                notes.add(String.format(
-                        "Sharp variance vs prior approved period %s..%s (gen %.2f -> %.2f, cons %.2f -> %.2f)",
-                        prior.getPeriodStart(), prior.getPeriodEnd(),
-                        prior.getGenerationKwh(), request.generationKwh(),
-                        prior.getConsumptionKwh(), request.consumptionKwh()));
-            }
-
-            long gapDays = ChronoUnit.DAYS.between(prior.getPeriodEnd(), request.periodStart()) - 1;
-            if (gapDays > 0) {
-                flags.add(QualityFlag.MISSING_PERIOD);
-                notes.add(String.format(
-                        "Gap of %d day(s) after prior approved period ending %s",
-                        gapDays, prior.getPeriodEnd()));
-            }
-        }
-
-        if (flags.isEmpty()) {
-            return new QualityAssessment(null, null);
-        }
-        String primaryFlag = flags.get(0);
-        String combinedNote = String.join("; ", notes);
-        if (combinedNote.length() > 500) {
-            combinedNote = combinedNote.substring(0, 497) + "...";
-        }
-        return new QualityAssessment(primaryFlag, combinedNote);
-    }
-
-    private boolean isAnomalousJump(BigDecimal prior, BigDecimal current) {
-        if (prior == null || current == null) {
-            return false;
-        }
-        if (prior.compareTo(BigDecimal.ZERO) > 0 && current.compareTo(prior.multiply(JUMP_MULTIPLIER)) > 0) {
-            return true;
-        }
-        return prior.compareTo(DROP_BASELINE_MIN) > 0 && current.compareTo(prior.multiply(DROP_RATIO)) < 0;
     }
 
     private Map<Long, ReadingReview> loadReviewsByReadingIds(List<Long> ids) {
@@ -477,6 +553,4 @@ public class ReadingService {
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }
-
-    private record QualityAssessment(String flag, String note) {}
 }

@@ -21,7 +21,54 @@ public interface ReadingRepository extends JpaRepository<EnergyReading, Long> {
     Optional<EnergyReading> findFirstByInstallationIdAndStatusAndPeriodStartLessThanOrderByPeriodEndDesc(
             Long installationId, ReadingStatus status, LocalDate periodStart);
 
-    @Query("SELECT r FROM EnergyReading r JOIN FETCH r.installation i JOIN FETCH i.owner WHERE r.id = :id")
+    @Query("""
+            SELECT r FROM EnergyReading r
+            WHERE r.installation.id = :installationId
+              AND r.status = com.sunshare.reading.ReadingStatus.APPROVED
+              AND r.periodStart < :periodStart
+            ORDER BY r.periodEnd DESC, r.id DESC
+            """)
+    List<EnergyReading> findApprovedBeforePeriod(
+            @Param("installationId") Long installationId,
+            @Param("periodStart") LocalDate periodStart);
+
+    @Query("""
+            SELECT r FROM EnergyReading r
+            WHERE r.installation.id = :installationId
+              AND r.status = com.sunshare.reading.ReadingStatus.PENDING
+              AND r.periodStart <= :periodEnd
+              AND r.periodEnd >= :periodStart
+            """)
+    List<EnergyReading> findOverlappingPending(
+            @Param("installationId") Long installationId,
+            @Param("periodStart") LocalDate periodStart,
+            @Param("periodEnd") LocalDate periodEnd);
+
+    @Query("""
+            SELECT r FROM EnergyReading r
+            WHERE r.installation.id = :installationId
+              AND r.status = com.sunshare.reading.ReadingStatus.APPROVED
+              AND r.periodStart <= :periodEnd
+              AND r.periodEnd >= :periodStart
+            """)
+    List<EnergyReading> findOverlappingApproved(
+            @Param("installationId") Long installationId,
+            @Param("periodStart") LocalDate periodStart,
+            @Param("periodEnd") LocalDate periodEnd);
+
+    @Query("""
+            SELECT r FROM EnergyReading r
+            JOIN FETCH r.installation i
+            JOIN FETCH i.owner o
+            LEFT JOIN FETCH r.bill b
+            LEFT JOIN FETCH b.uploadedBy
+            LEFT JOIN FETCH r.supersedesReading s
+            WHERE r.status = com.sunshare.reading.ReadingStatus.PENDING
+            ORDER BY r.createdAt DESC, r.id DESC
+            """)
+    List<EnergyReading> findPendingDetailed();
+
+    @Query("SELECT r FROM EnergyReading r JOIN FETCH r.installation i JOIN FETCH i.owner LEFT JOIN FETCH r.bill b LEFT JOIN FETCH b.uploadedBy WHERE r.id = :id")
     Optional<EnergyReading> findByIdWithInstallationAndOwner(@Param("id") Long id);
 
     @Query(
@@ -29,6 +76,8 @@ public interface ReadingRepository extends JpaRepository<EnergyReading, Long> {
                     SELECT r FROM EnergyReading r
                     JOIN FETCH r.installation i
                     JOIN FETCH i.owner o
+                    LEFT JOIN FETCH r.bill b
+                    LEFT JOIN FETCH b.uploadedBy
                     LEFT JOIN FETCH r.supersedesReading s
                     WHERE (:status IS NULL OR r.status = :status)
                       AND (:installationId IS NULL OR i.id = :installationId)
@@ -79,6 +128,8 @@ public interface ReadingRepository extends JpaRepository<EnergyReading, Long> {
             SELECT r FROM EnergyReading r
             JOIN FETCH r.installation i
             JOIN FETCH i.owner o
+            LEFT JOIN FETCH r.bill b
+            LEFT JOIN FETCH b.uploadedBy
             LEFT JOIN FETCH r.supersedesReading s
             WHERE i.id = :installationId
             ORDER BY r.periodStart DESC, r.createdAt DESC

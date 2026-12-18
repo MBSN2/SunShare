@@ -148,6 +148,8 @@ export default function InstallationDetail() {
             Area: {inst?.area} · Owner: {inst?.ownerName}
             {inst?.capacityKw != null ? ` · Capacity: ${Number(inst.capacityKw).toFixed(2)} kW` : ''}
             {inst?.commissionedOn ? ` · Commissioned: ${inst.commissionedOn}` : ''}
+            {inst?.serviceConnectionNumber ? ` · SC No: ${inst.serviceConnectionNumber}` : ''}
+            {inst?.meterNumber ? ` · Meter: ${inst.meterNumber}` : ''}
           </Typography>
         </Box>
         <Button component={RouterLink} to="/installations" variant="outlined" size="small">

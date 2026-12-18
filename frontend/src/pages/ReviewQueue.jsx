@@ -15,6 +15,7 @@ import {
   Typography,
 } from '@mui/material';
 import { getApiErrorMessage } from '../api/client';
+import { installationsApi } from '../api/installations';
 import { readingsApi } from '../api/readings';
 import DataTable from '../components/DataTable';
 import StatusChip from '../components/StatusChip';
@@ -32,6 +33,10 @@ export default function ReviewQueue() {
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
   const [selected, setSelected] = useState(null);
+  const [selectedImageUrl, setSelectedImageUrl] = useState('');
+  const [imageLoading, setImageLoading] = useState(false);
+  const [imageError, setImageError] = useState('');
+  const [billFileError, setBillFileError] = useState('');
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -71,9 +76,61 @@ export default function ReviewQueue() {
     };
   }, [status, page, size]);
 
+  useEffect(() => {
+    if (!selected?.id || !selected?.hasImage) {
+      return undefined;
+    }
+    let active = true;
+    let objectUrl = '';
+    readingsApi
+      .fetchImageBlobUrl(selected.id)
+      .then((url) => {
+        if (active) {
+          objectUrl = url;
+          setSelectedImageUrl(url);
+          setImageError('');
+        } else {
+          URL.revokeObjectURL(url);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setImageError(getApiErrorMessage(err, 'Unable to load meter photograph'));
+        }
+      })
+      .finally(() => {
+        if (active) setImageLoading(false);
+      });
+    return () => {
+      active = false;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [selected]);
+
   const openReview = (reading) => {
     setSelected(reading);
+    setSelectedImageUrl('');
+    setImageError('');
+    setBillFileError('');
+    setImageLoading(Boolean(reading?.hasImage));
     setComment('');
+  };
+
+  const handleViewBillFile = async () => {
+    if (!selected?.installationId) return;
+    setBillFileError('');
+    try {
+      const { blobUrl } = await installationsApi.fetchBillBlob(
+        selected.installationId,
+        selected.billOcr?.id ?? null
+      );
+      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    } catch (err) {
+      setBillFileError(getApiErrorMessage(err, 'Unable to load electricity bill file'));
+    }
   };
 
   const submitDecision = async (decision) => {
@@ -138,6 +195,18 @@ export default function ReviewQueue() {
         ) : (
           <Typography variant="caption" color="text.secondary">
             Clean
+          </Typography>
+        ),
+    },
+    {
+      key: 'verificationStatus',
+      label: 'Verification',
+      render: (r) =>
+        r.verificationStatus ? (
+          <StatusChip value={r.verificationStatus} variant="outlined" />
+        ) : (
+          <Typography variant="caption" color="text.secondary">
+            —
           </Typography>
         ),
     },
@@ -214,10 +283,12 @@ export default function ReviewQueue() {
               <Paper sx={{ p: 1.5, backgroundColor: palette.surfaceAlt }}>
                 <Typography variant="body2">
                   <strong>Installation:</strong> #{selected.installationId} ({selected.installationType} ·{' '}
-                  {selected.installationArea})
+                  {selected.installationArea}
+                  {selected.installationCapacityKw != null ? ` · ${selected.installationCapacityKw} kW` : ''})
                 </Typography>
                 <Typography variant="body2">
                   <strong>Owner:</strong> {selected.ownerName}
+                  {selected.ownerEmail ? ` (${selected.ownerEmail})` : ''}
                 </Typography>
                 <Typography variant="body2">
                   <strong>Period:</strong> {selected.periodStart} to {selected.periodEnd}
@@ -226,6 +297,107 @@ export default function ReviewQueue() {
                   <strong>Generation / Consumption:</strong> {selected.generationKwh} kWh /{' '}
                   {selected.consumptionKwh} kWh
                 </Typography>
+                {selected.submittedAt && (
+                  <Typography variant="body2">
+                    <strong>Submitted At:</strong> {new Date(selected.submittedAt).toLocaleString()}
+                  </Typography>
+                )}
+                <Typography variant="body2">
+                  <strong>Registered Meter / SC No.:</strong> {selected.registeredMeterNumber || '—'} /{' '}
+                  {selected.serviceConnectionNumber || '—'}
+                </Typography>
+                {selected.verificationStatus && (
+                  <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.75 }}>
+                    <Typography variant="body2">
+                      <strong>Verification:</strong>
+                    </Typography>
+                    <StatusChip value={selected.verificationStatus} />
+                  </Stack>
+                )}
+              </Paper>
+              {selected.hasImage && (
+                <Paper sx={{ p: 1.5, backgroundColor: palette.surfaceAlt }}>
+                  <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                    Uploaded Meter / Inverter Photograph
+                  </Typography>
+                  {imageLoading && (
+                    <Typography variant="caption" color="text.secondary">
+                      Loading photograph...
+                    </Typography>
+                  )}
+                  {imageError && <Alert severity="error">{imageError}</Alert>}
+                  {selectedImageUrl && (
+                    <Box
+                      component="img"
+                      src={selectedImageUrl}
+                      alt={`Meter photograph for reading #${selected.id}`}
+                      sx={{
+                        maxWidth: '100%',
+                        maxHeight: 320,
+                        borderRadius: 1,
+                        objectFit: 'contain',
+                        display: 'block',
+                      }}
+                    />
+                  )}
+                  {selected.meterOcr && (
+                    <Box sx={{ mt: 1 }}>
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        <strong>Meter OCR ({selected.meterOcr.status || 'N/A'}):</strong> Meter No:{' '}
+                        {selected.meterOcr.meterNumber || 'Unavailable'} · Reading:{' '}
+                        {selected.meterOcr.displayedReading ?? 'Unavailable'}{' '}
+                        {selected.meterOcr.unit || ''}
+                      </Typography>
+                      {selected.meterOcr.notes && (
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          {selected.meterOcr.notes}
+                        </Typography>
+                      )}
+                    </Box>
+                  )}
+                </Paper>
+              )}
+              <Paper sx={{ p: 1.5, backgroundColor: palette.surfaceAlt }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1}>
+                  <Typography variant="subtitle2">Associated Electricity Bill</Typography>
+                  {selected.electricityBillReference && (
+                    <Button size="small" variant="outlined" onClick={handleViewBillFile}>
+                      Open Bill Document
+                    </Button>
+                  )}
+                </Stack>
+                {billFileError && (
+                  <Alert severity="error" sx={{ mt: 1 }}>
+                    {billFileError}
+                  </Alert>
+                )}
+                {selected.billOcr ? (
+                  <Box sx={{ mt: 1 }}>
+                    <Typography variant="body2">
+                      <strong>File:</strong> {selected.billOcr.originalFilename} ({selected.billOcr.ocrStatus})
+                    </Typography>
+                    <Typography variant="body2">
+                      <strong>Consumer:</strong> {selected.billOcr.extractedConsumerName || 'Unavailable'} ·{' '}
+                      <strong>SC No:</strong> {selected.billOcr.extractedConsumerNumber || 'Unavailable'} ·{' '}
+                      <strong>Meter No:</strong> {selected.billOcr.extractedMeterNumber || 'Unavailable'}
+                    </Typography>
+                    <Typography variant="body2">
+                      <strong>Period:</strong> {selected.billOcr.extractedBillingPeriod || 'Unavailable'} ·{' '}
+                      <strong>Units Consumed:</strong> {selected.billOcr.extractedUnitsConsumed ?? 'Unavailable'}
+                    </Typography>
+                    {(selected.billOcr.extractedImportUnits != null ||
+                      selected.billOcr.extractedExportUnits != null) && (
+                      <Typography variant="body2">
+                        <strong>Import:</strong> {selected.billOcr.extractedImportUnits ?? '—'} ·{' '}
+                        <strong>Export:</strong> {selected.billOcr.extractedExportUnits ?? '—'}
+                      </Typography>
+                    )}
+                  </Box>
+                ) : (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                    No electricity bill linked to this installation.
+                  </Typography>
+                )}
               </Paper>
               {selected.supersedesReadingId && (
                 <Alert severity="info">
@@ -233,9 +405,27 @@ export default function ReviewQueue() {
                   {selected.correctionReason || 'Not provided'}
                 </Alert>
               )}
-              {selected.qualityFlag && (
+              {(selected.verificationWarnings?.length > 0 || selected.anomalyDetected || selected.qualityFlag) && (
                 <Alert severity="warning">
-                  <strong>Quality Flag ({selected.qualityFlag}):</strong> {selected.qualityNote}
+                  <Typography variant="subtitle2">
+                    Verification & Anomaly Warnings{' '}
+                    {selected.qualityFlag ? `(${selected.qualityFlag})` : ''}
+                  </Typography>
+                  {selected.verificationWarnings?.length > 0 ? (
+                    selected.verificationWarnings.map((warning, idx) => (
+                      <Typography key={idx} variant="body2">
+                        • {warning}
+                      </Typography>
+                    ))
+                  ) : selected.anomalyReasons?.length > 0 ? (
+                    selected.anomalyReasons.map((reason, idx) => (
+                      <Typography key={idx} variant="body2">
+                        • {reason}
+                      </Typography>
+                    ))
+                  ) : (
+                    <Typography variant="body2">{selected.qualityNote}</Typography>
+                  )}
                 </Alert>
               )}
               <TextField

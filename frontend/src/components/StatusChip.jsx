@@ -17,6 +17,12 @@ const STATUS_MAP = {
   COORDINATOR: { label: 'Coordinator', bg: palette.ochreSoft, color: '#7D552E', border: '#E4D2BA' },
   MANUAL: { label: 'Manual', bg: palette.surfaceAlt, color: palette.inkMuted, border: palette.border },
   CSV: { label: 'CSV', bg: palette.slateSoft, color: '#425963', border: '#C8D6DC' },
+  MATCHED: { label: 'Matched', bg: palette.mossSoft, color: palette.mossDark, border: '#C7D6C8' },
+  MISMATCH: { label: 'Mismatch', bg: palette.claySoft, color: '#843F38', border: '#E0C3BF' },
+  INSUFFICIENT_DATA: { label: 'Insufficient Data', bg: palette.ochreSoft, color: '#7D552E', border: '#E4D2BA' },
+  OCR_COMPLETED: { label: 'OCR Completed', bg: palette.mossSoft, color: palette.mossDark, border: '#C7D6C8' },
+  OCR_FAILED: { label: 'OCR Unavailable', bg: palette.ochreSoft, color: '#7D552E', border: '#E4D2BA' },
+  OCR_PENDING: { label: 'OCR Pending', bg: palette.surfaceAlt, color: palette.inkMuted, border: palette.border },
 };
 
 export default function StatusChip({ value, size = 'small', variant = 'filled' }) {

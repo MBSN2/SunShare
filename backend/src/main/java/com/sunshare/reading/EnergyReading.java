@@ -1,6 +1,7 @@
 package com.sunshare.reading;
 
 import com.sunshare.installation.Installation;
+import com.sunshare.installation.InstallationBill;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -45,6 +46,16 @@ public class EnergyReading {
     @Column(nullable = false, length = 20)
     private ReadingSource source;
 
+    @Column(name = "image_path", length = 255)
+    private String imagePath;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "bill_id")
+    private InstallationBill bill;
+
+    @Column(name = "submitted_at")
+    private Instant submittedAt;
+
     @Column(name = "approved_slot")
     private Integer approvedSlot;
 
@@ -63,6 +74,36 @@ public class EnergyReading {
 
     @Column(name = "quality_note", length = 500)
     private String qualityNote;
+
+    @Builder.Default
+    @Column(name = "anomaly_detected", nullable = false)
+    private boolean anomalyDetected = false;
+
+    @Column(name = "anomaly_reasons", length = 2000)
+    private String anomalyReasons;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "meter_ocr_status", length = 30)
+    private VerificationStatus meterOcrStatus;
+
+    @Column(name = "extracted_meter_number", length = 100)
+    private String extractedMeterNumber;
+
+    @Column(name = "extracted_meter_reading", precision = 12, scale = 3)
+    private BigDecimal extractedMeterReading;
+
+    @Column(name = "extracted_meter_unit", length = 30)
+    private String extractedMeterUnit;
+
+    @Column(name = "meter_ocr_notes", length = 1000)
+    private String meterOcrNotes;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "verification_status", length = 30)
+    private VerificationStatus verificationStatus;
+
+    @Column(name = "verification_warnings", length = 2000)
+    private String verificationWarnings;
 
     @Version
     @Column(nullable = false)

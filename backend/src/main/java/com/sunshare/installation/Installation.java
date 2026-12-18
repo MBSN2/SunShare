@@ -38,6 +38,12 @@ public class Installation {
     @Column(nullable = false, length = 100)
     private String area;
 
+    @Column(name = "service_connection_number", length = 100)
+    private String serviceConnectionNumber;
+
+    @Column(name = "meter_number", length = 100)
+    private String meterNumber;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
