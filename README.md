@@ -4,20 +4,21 @@ SunShare is an educational information and coordination prototype based on the s
 
 ## Technology
 
-- Backend: Java 17+, Spring Boot 3.3, Spring Web, Spring Security, JWT, Bean Validation, Spring Data JPA / Hibernate, OpenAPI.
-- Database: MySQL 8+.
-- Frontend: React 18, Vite, React Router, Axios, Bootstrap, Chart.js.
-- API collection: `postman/SunShare.postman_collection.json`.
+- Backend: Java 17, Spring Boot 4.2.0, Spring MVC, Spring Security, JWT, Bean Validation, Spring Data JPA / Hibernate, Springdoc OpenAPI, Apache Commons CSV and Flyway dependencies.
+- Database: MySQL (the backend also includes H2 for tests).
+- Frontend: React 19, Vite 6, React Router 8, Axios, Material UI (MUI) and Recharts.
+- OCR: configurable provider integration; disabled by default unless `OCR_PROVIDER` and `OCR_API_KEY` are configured.
 
 ## Repository layout
 
 ```text
-backend/       Spring Boot REST API
-frontend/      React web application
-database/      MySQL reference schema
-docs/          ERD, architecture and test plan
-postman/       API collection
+backend/       Spring Boot REST API, tests, migration and uploaded documents
+frontend/      React web application (Vite)
+docs/          ERD, UML and workflow diagrams
+README.md      Project setup and implementation guide
 ```
+
+The current repository archive does not contain the previously referenced `database/`, `postman/`, Docker Compose or Nginx deployment files. The database migration is under `backend/src/main/resources/db/migration/`.
 
 ## Prerequisites
 
@@ -27,33 +28,28 @@ postman/       API collection
 - MySQL 8+
 
 
-## Docker deployment (local demonstration)
+## Deployment note
 
-Docker Compose is provided for a repeatable local demo. It starts MySQL 8.4, builds the Spring Boot API, and serves the React app through Nginx on `http://localhost:8081` (the API is reverse-proxied under `/api`). This is a local demonstration setup, not a hardened public deployment.
-
-```bash
-cp .env.docker.example .env
-# Edit .env and replace all three placeholder secrets with unique random values.
-docker compose up --build
-```
-
-Wait for the database health check and the backend startup, then open `http://localhost:8081`. Stop with `docker compose down`; preserve the database volume. To erase the local demo database as well, use `docker compose down -v` (destructive). The first MySQL initialization runs `database/schema.sql`; later schema changes are handled by the prototype's Hibernate `ddl-auto: update`.
+The supplied repository archive does not include a `compose.yaml` / `docker-compose.yml`, Dockerfiles, Nginx configuration or `.env.docker.example`. Therefore, the Docker deployment instructions from earlier project documentation are not applicable to this source snapshot. Run the backend and frontend separately using the local setup below.
 
 ## 1. Database
 
-Create a MySQL database/user or allow the default local connection to create the `sunshare` database. Run `database/schema.sql` if you want the reference DDL in advance. The JPA mappings are configured with `ddl-auto: update` for this classroom prototype; for production, replace this with Flyway/Liquibase migrations and `validate`.
+Create the MySQL database and user before starting the backend. The repository contains a versioned SQL migration at `backend/src/main/resources/db/migration/V1__init.sql`. However, `spring.flyway.enabled` is currently `false` in `application.yml`, while Hibernate is configured with `ddl-auto: validate`; the migration is therefore not automatically applied by the current default configuration. Apply the migration to an empty database yourself, or deliberately enable/configure Flyway before startup. Do not expect Hibernate to create or update the schema.
 
-Default local connection (development only): `jdbc:mysql://localhost:3306/sunshare`, user `root`, password `root`. Override with `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
+The configured default local connection is `jdbc:mysql://localhost:3306/SunShareDB`, user `root`, with a development password supplied in `application.yml`. Override it with `DB_URL`, `DB_USER` and `DB_PASSWORD`.
 
 ## 2. Backend
 
 ```bash
 cd backend
-export DB_URL='jdbc:mysql://localhost:3306/sunshare?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
-export DB_USERNAME='root'
+export DB_URL='jdbc:mysql://localhost:3306/SunShareDB?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
+export DB_USER='root'
 export DB_PASSWORD='your-local-password'
 export JWT_SECRET='replace-with-a-random-secret-of-at-least-32-bytes'
-export CORS_ORIGIN='http://localhost:5173'
+export CORS_ALLOWED_ORIGINS='http://localhost:5173'
+# Configure these for OCR-backed extraction; OCR is disabled by default.
+export OCR_PROVIDER='openai'
+export OCR_API_KEY='your-provider-api-key'
 mvn spring-boot:run
 ```
 
@@ -76,23 +72,16 @@ Content-Type: application/json
 
 Copy the returned `token` and use `Authorization: Bearer <token>` for protected calls.
 
-### Create the coordinator demo account
+### Initial coordinator account
 
-1. Register a normal account through `/api/auth/register`.
-2. Promote that account manually in the local development database only:
-
-```sql
-UPDATE users SET role='COORDINATOR' WHERE email='coordinator@example.com';
-```
-
-3. Sign in again to receive a token with coordinator role. Do not expose this database promotion process in a public deployment; use a controlled administrator provisioning flow.
+`AdminBootstrap` creates an initial coordinator account on application startup only when no coordinator exists and the configured email is not already registered. Configure `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` before starting the application. The current development defaults are `Cooperative Coordinator`, `coordinator@sunshare.org` and `Admin@123456`; replace the default password immediately and never use it in a public deployment. Once a coordinator already exists, this bootstrap does not create another one.
 
 ## 4. Frontend
 
 ```bash
 cd frontend
 npm install
-# Optional: export VITE_API_URL=http://localhost:8080/api
+# Optional: export VITE_API_BASE_URL=http://localhost:8080/api
 npm run dev
 ```
 
@@ -101,17 +90,17 @@ Open `http://localhost:5173`. Create an account from the Register link, then sig
 ## Main workflows implemented
 
 1. Register/login using BCrypt password hashing and signed JWT access tokens.
-2. Prosumer registers an installation (type, capacity, commissioning date and area).
-3. Prosumer submits a period reading; server validates non-negative quantities, period order, owner access, duplicate period and a configurable capacity-derived plausibility ceiling.
-4. Coordinator lists pending readings and approves/rejects them; review decision and a member notification are stored.
-5. Community insight aggregates generation, consumption and a simple estimated self-consumption indicator from **approved readings only**.
-6. Members submit opportunity posts; posts remain pending until a coordinator publishes/rejects them.
-7. Coordinator exports approved readings to CSV.
-8. Coordinator configures dated regional emission factors; impact report calculates disclosed estimates only where a matching factor exists.
-9. Prosumer uploads a CSV for row-level validation preview; preview does not silently import records.
-10. Members/coordinators can inspect rule-based capacity-threshold quality flags.
-11. Owners can submit a correction to a previously reviewed reading; the prior values/status/actor/note are preserved in an immutable revision snapshot and the corrected reading returns to PENDING.
-12. Quality screening identifies calendar months without an approved reading for each commissioned installation.
+2. Prosumer registers an installation, including installation type, capacity, commissioning date, area, and optional service-connection/meter identifiers.
+3. Prosumer can upload an electricity bill for an installation; the file is stored and bill history is retained.
+4. Prosumer submits a period reading and may attach a meter photograph; the backend stores an uploaded image and runs configured OCR when a supported photo is supplied.
+5. Verification compares OCR-extracted meter identifiers/readings with the installation's electricity-bill data. It records `MATCHED`, `MISMATCH`, `INSUFFICIENT_DATA`, or OCR status plus warnings; OCR is disabled by default unless configured.
+6. Rule-based anomaly screening checks capacity plausibility and historical-reading deviations, and stores quality flags/reasons with the reading.
+7. Coordinator reviews pending readings and approves/rejects them; the decision and a member notification are stored.
+8. Community insight aggregates generation and consumption from **approved readings only**.
+9. Members submit opportunity posts; posts remain pending until a coordinator publishes/rejects them.
+10. Coordinator views energy reports and exports approved readings to CSV.
+11. Coordinator manages users/roles and dated regional emission factors; impact reporting calculates disclosed estimates where a matching factor exists.
+12. Prosumer can import CSV readings directly. Each valid row is created as a pending reading and invalid rows are returned with row-level errors; this is an import, not a preview-only operation.
 
 ## Backend implementation guide (Spring Boot)
 
@@ -119,84 +108,38 @@ The backend is the application’s trusted layer. React sends requests to the RE
 
 ### Backend source structure (IDE package order)
 
-The backend source tree is organized by business feature. The order below follows the package layout shown in the project screenshots: authentication first, shared error handling, community and configuration, then energy and member workflows, followed by security and the application entry point.
+The backend source tree is organized by business feature. The order below follows the actual Java package layout in the supplied source archive.
 
 ```text
 backend/
-├── .mvn/
-│   └── wrapper/
-│       └── maven-wrapper.properties
+├── .mvn/wrapper/
 ├── src/
 │   ├── main/
 │   │   ├── java/com/sunshare/
-│   │   │   ├── auth/
-│   │   │   │   ├── AuthController.java
-│   │   │   │   ├── AuthService.java
-│   │   │   │   ├── LoginRequest.java
-│   │   │   │   ├── RegisterRequest.java
-│   │   │   │   ├── Role.java
-│   │   │   │   ├── User.java
-│   │   │   │   ├── UserController.java
-│   │   │   │   └── UserRepository.java
-│   │   │   ├── common/
-│   │   │   │   └── GlobalExceptionHandler.java
-│   │   │   ├── community/
-│   │   │   │   ├── CommunityController.java
-│   │   │   │   ├── CommunityPost.java
-│   │   │   │   ├── CommunityRepository.java
-│   │   │   │   └── CommunityService.java
-│   │   │   ├── config/
-│   │   │   │   └── SecurityConfig.java
-│   │   │   ├── emission/
-│   │   │   │   ├── EmissionFactor.java
-│   │   │   │   └── EmissionFactorRepository.java
-│   │   │   ├── energy/
-│   │   │   │   └── (energy domain classes and services)
-│   │   │   ├── insight/
-│   │   │   │   ├── InsightController.java
-│   │   │   │   └── InsightService.java
-│   │   │   ├── installation/
-│   │   │   │   ├── Installation.java
-│   │   │   │   ├── InstallationController.java
-│   │   │   │   ├── InstallationRepository.java
-│   │   │   │   └── InstallationService.java
-│   │   │   ├── listing/
-│   │   │   │   └── (listing domain classes and services)
-│   │   │   ├── notification/
-│   │   │   │   ├── Notification.java
-│   │   │   │   ├── NotificationController.java
-│   │   │   │   ├── NotificationRepository.java
-│   │   │   │   └── NotificationService.java
-│   │   │   ├── reading/
-│   │   │   │   ├── EnergyReading.java
-│   │   │   │   ├── ReadingController.java
-│   │   │   │   ├── ReadingRepository.java
-│   │   │   │   └── ReadingService.java
-│   │   │   ├── security/
-│   │   │   │   ├── CustomUserDetailsService.java
-│   │   │   │   ├── JwtAuthenticationFilter.java
-│   │   │   │   └── JwtService.java
+│   │   │   ├── auth/          # registration, login, users, roles, coordinator bootstrap
+│   │   │   ├── common/        # API errors and exception handling
+│   │   │   ├── community/     # community posts and moderation
+│   │   │   ├── insight/       # community and installation insights
+│   │   │   ├── installation/  # installations and electricity-bill documents
+│   │   │   ├── notification/ # in-app notifications
+│   │   │   ├── reading/       # readings, CSV import, OCR, image storage, anomaly checks
+│   │   │   ├── report/        # energy reports, exports and emission factors
+│   │   │   ├── security/      # JWT authentication and security utilities
 │   │   │   └── BackendApplication.java
 │   │   └── resources/
-│   │       ├── db.migration/
+│   │       ├── db/migration/V1__init.sql
 │   │       └── application.yml
 │   └── test/
-│       ├── java/com/sunshare/
-│       │   ├── energy/
-│       │   ├── installation/
-│       │   ├── listing/
-│       │   └── BackendApplicationTests.java
+│       ├── java/com/sunshare/ # integration and unit tests
 │       └── resources/
-│           └── application-test.yml
-├── target/                         # generated by Maven; do not commit
+├── uploads/                   # backend runtime document storage (when created)
 ├── .env.example
-├── .gitignore
 ├── mvnw
 ├── mvnw.cmd
 └── pom.xml
 ```
 
-**Note:** `target/` is Maven build output, not source code. It is generated by `mvn package` or `mvn test` and should normally be excluded from Git. The screenshots show the package names and files listed above; expand the `energy/` and `listing/` branches with their exact class names as those folders are populated. Do not add IDE metadata such as `.idea/` to the application source tree or commit it unless your team has a specific reason.
+**Note:** `target/` is Maven build output, not source code. It is generated by `mvn package` or `mvn test` and should normally be excluded from Git. The `reading/` package contains OCR, image-storage, verification and anomaly-detection services; `installation/` contains bill upload/history; and `report/` contains energy-report and emission-factor functionality. Runtime uploads are stored under the configured upload directories.
 
 ### Package responsibilities
 
@@ -205,12 +148,9 @@ backend/
 | `auth` | Registration, login, account identity and role definitions | Controllers, service, request DTOs, `User`, `UserRepository`, `Role` |
 | `common` | Shared API error handling | `GlobalExceptionHandler` |
 | `community` | Community initiative posts and moderation | Controller, entity, repository and service |
-| `config` | Spring application and security configuration | `SecurityConfig` |
-| `emission` | Configurable emissions factors and their sources/effective dates | `EmissionFactor`, repository |
-| `energy` | Energy-domain calculations and supporting energy logic | Energy classes/services (add exact class names from this package) |
+| `report` | Energy reports, CSV exports, emissions factors and impact estimates | `ReportController`, `ReportService`, `EmissionFactor` |
 | `insight` | Community and installation analytics | `InsightController`, `InsightService` |
 | `installation` | Renewable installation registration and ownership | Entity, controller, repository and service |
-| `listing` | Listing/opportunity-related functionality | Listing domain classes and services |
 | `notification` | In-app notifications and read state | Entity, controller, repository and service |
 | `reading` | Generation/consumption reading submission, validation and review workflow | Entity, controller, repository and service |
 | `security` | Loading authenticated users and validating JWT bearer tokens | `CustomUserDetailsService`, `JwtAuthenticationFilter`, `JwtService` |
@@ -218,13 +158,13 @@ backend/
 ### Recommended implementation flow
 
 1. `auth` registers users and authenticates login requests.
-2. `security` loads the user, validates JWTs and establishes the authenticated identity; `config` connects the security filter chain and endpoint permissions.
+2. `security` loads the user, validates JWTs and establishes the authenticated identity; `SecurityConfig` connects the security filter chain and endpoint permissions.
 3. `installation` lets a prosumer register and manage installations owned by that account.
-4. `reading` accepts period readings, validates dates/quantities/duplicates and applies the pending-review workflow.
+4. `reading` accepts multipart meter-photo submissions and CSV imports, validates dates/quantities/duplicates, performs OCR-backed document verification when configured, runs anomaly checks and applies the pending-review workflow.
 5. `notification` informs members when relevant workflow events occur.
 6. `community` manages member initiatives and coordinator moderation.
 7. `insight` aggregates approved readings for community and installation views.
-8. `emission` supplies dated, sourced factors used by impact estimates.
+8. `report` manages dated, sourced emission factors and generates energy/impact reports.
 9. `common` returns consistent API errors when validation, authorization or business rules fail.
 
 Keep controllers focused on HTTP input/output, services responsible for business rules and transaction boundaries, repositories responsible for database access, and entities responsible for persisted domain state. Request DTOs should contain only client-writable fields; derive owner IDs, roles and workflow statuses on the server.
@@ -232,7 +172,7 @@ Keep controllers focused on HTTP input/output, services responsible for business
 ### Backend responsibilities and request lifecycle
 
 1. **HTTP request:** React/Axios sends JSON or multipart form data to `/api/...`.
-2. **Authentication:** `JwtFilter` reads `Authorization: Bearer <token>`, validates the signature/expiry through `JwtService`, and establishes the authenticated principal.
+2. **Authentication:** `JwtAuthenticationFilter` reads `Authorization: Bearer <token>`, validates the signature/expiry through `JwtService`, and establishes the authenticated principal.
 3. **Authorization:** Spring Security and `@PreAuthorize` restrict coordinator/prosumer operations. The controller also checks record ownership for installation and reading resources.
 4. **Validation:** Jakarta Bean Validation checks required values, email format, minimum password length and non-negative decimal readings. Additional business checks return appropriate conflict or semantic-validation responses.
 5. **Persistence:** Repository interfaces use Hibernate/JPA to read and write MySQL entities.
@@ -244,7 +184,7 @@ Keep controllers focused on HTTP input/output, services responsible for business
 - `POST /api/auth/login` checks the BCrypt password and returns a signed JWT plus the account name and role.
 - Send the returned token as `Authorization: Bearer <token>` on protected API requests.
 - The three application roles are `MEMBER`, `PROSUMER` and `COORDINATOR`.
-- Coordinator provisioning in this classroom package is a manual local-database operation described above. Do not expose manual role promotion in a public environment.
+- An initial coordinator is provisioned by `AdminBootstrap` using `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`; configure secure values before first startup.
 
 Example registration:
 
@@ -262,7 +202,7 @@ curl -s -X POST http://localhost:8080/api/auth/login \\
   -d '{"email":"asha@example.com","password":"SunShare123!"}'
 ```
 
-Use the `token` value from the login response in the `Authorization` header for subsequent requests. Do not paste real passwords or production secrets into source control, screenshots or a public Postman environment.
+Use the `token` value from the login response in the `Authorization` header for subsequent requests. Do not paste real passwords or production secrets into source control or screenshots.
 
 ### Core backend business rules
 
@@ -271,38 +211,58 @@ Use the `token` value from the login response in the `Authorization` header for 
 | Installation | Prosumer creates an installation for their own account | Owner is derived from the JWT principal, not accepted from the request body |
 | Reading period | End date cannot precede start date | Invalid period is rejected |
 | Reading values | Generation and consumption must be non-negative | Bean Validation rejects negative values |
-| Duplicate reading | Same installation and period cannot be submitted twice | Conflict response; use correction workflow for a reviewed reading |
-| Capacity plausibility | Generation is compared with `capacity kW × 24 × 31` | Above-threshold reading is rejected or flagged, depending on endpoint |
+| Duplicate reading | Same installation and period cannot be submitted twice unless a valid superseding relationship is supplied | Conflict response; use the superseding-reading flow for a previously approved period |
+| Capacity plausibility | Solar generation is compared with `capacity kW × 24 × period days × 0.5` by default | Above-threshold generation is flagged for coordinator review |
 | Review | Only pending readings can be approved/rejected | Coordinator decision is recorded; owner is notified |
 | Community totals | Only `APPROVED` readings are aggregated | Pending/rejected readings are excluded |
-| Correction | Owner can correct a previously reviewed reading with a reason | Previous values are snapshotted; corrected reading returns to `PENDING` |
-| CSV preview | File must be non-empty and at most 2 MB; expected four columns | Preview only; valid rows are not automatically imported |
+| Superseding reading | A new submission may identify the reading it supersedes | On approval, the prior approved reading becomes `SUPERSEDED` |
+| CSV import | File must contain the four required columns (`period_start`, `period_end`, `generation_kwh`, `consumption_kwh`) | Valid rows are saved as pending readings; invalid rows are returned with row-level errors |
 | Emissions | A matching region/effective factor is required | Estimate includes factor and source disclosure |
 
 ### Main data model
 
 - **AppUser:** account identity, email, BCrypt password hash and role.
-- **Installation:** owner, installation type, rated capacity in kW, commissioning date and area/region label.
-- **EnergyReading:** installation, start/end dates, generation and consumption in kWh, status and timestamps.
+- **Installation:** owner, installation type, rated capacity in kW, commissioning date, area/region label and optional service-connection/meter identifiers.
+- **InstallationBill:** uploaded electricity-bill document, upload history and OCR-extracted bill fields/status.
+- **EnergyReading:** installation, start/end dates, generation and consumption in kWh, source/status, meter-image reference, OCR verification results, anomaly flags/reasons and timestamps.
 - **ReadingReview:** coordinator, decision, comment and review timestamp.
-- **ReadingRevision:** snapshot of previous reading values/status, the correcting user and correction note.
+- **QualityFlag / VerificationStatus:** anomaly categories and OCR/document-verification states associated with a reading.
 - **CommunityPost:** member initiative or opportunity post and moderation status.
 - **EmissionFactor:** region, kg CO₂ per kWh, source and effective date.
 - **Notification:** recipient, message and read timestamp.
 
-The SQL reference schema is in `database/schema.sql`; the JPA entity mappings are in `backend/src/main/java/com/sunshare/model/`. The entity mappings and SQL file should be checked together whenever the model changes. The project currently uses Hibernate schema update for the classroom prototype; production deployments should use versioned Flyway or Liquibase migrations.
+The versioned SQL migration is `backend/src/main/resources/db/migration/V1__init.sql`; JPA entities are organized under `backend/src/main/java/com/sunshare/`. The current `application.yml` disables Flyway and sets Hibernate `ddl-auto: validate`, so the migration must be applied/configured separately before the application can validate an empty database.
 
-### Backend configuration reference
+#### Meter-photo and electricity-bill verification
+
+Reading submission accepts multipart form data, including the period dates, generation/consumption values and an optional meter photograph (`image`, `photo` or `file` part). Installation creation can also accept an electricity bill, and an existing installation can receive a new bill upload. Bill history and the stored bill files can be retrieved through the installation bill endpoints.
+
+`ConfiguredOcrService` is the default OCR implementation. It is disabled by default (`OCR_PROVIDER=disabled`). When configured with `OCR_PROVIDER=openai` and `OCR_API_KEY`, it sends supported images to the configured OCR provider. It also attempts text extraction from machine-readable PDF bills; scanned PDFs may require OCR/image processing. The application does not invent OCR values when extraction fails. Verification status and warnings are persisted with reading records and surfaced to the coordinator for review.
+
+### Anomaly detection
+
+`AnomalyDetectionService` evaluates capacity plausibility and historical readings. Defaults are a capacity plausibility factor of `0.5`, a six-reading historical window, at least three comparable readings, a high-deviation multiplier of `2.5`, a low-deviation ratio of `0.25`, and a minimum baseline of `10 kWh`. These values can be changed using the `ANOMALY_*` environment variables documented in `application.yml`. Anomaly flags are decision-support warnings and do not independently prove fraud or meter failure.
+
+## Backend configuration reference
 
 The Spring configuration reads values from environment variables. Typical local values are:
 
 | Variable | Purpose | Example for local development |
 |---|---|---|
-| `DB_URL` | JDBC connection URL | `jdbc:mysql://localhost:3306/sunshare?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC` |
-| `DB_USERNAME` | MySQL username | `root` |
+| `DB_URL` | JDBC connection URL | `jdbc:mysql://localhost:3306/SunShareDB?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC` |
+| `DB_USER` | MySQL username | `root` |
 | `DB_PASSWORD` | MySQL password | Set your own local password |
 | `JWT_SECRET` | Secret used to sign JWTs | Random secret of at least 32 bytes |
-| `CORS_ORIGIN` | Allowed frontend origin | `http://localhost:5173` |
+| `CORS_ALLOWED_ORIGINS` | Allowed frontend origin(s) | `http://localhost:5173` |
+| `ADMIN_NAME` | Initial coordinator display name | `Cooperative Coordinator` |
+| `ADMIN_EMAIL` | Initial coordinator email | `coordinator@sunshare.org` |
+| `ADMIN_PASSWORD` | Initial coordinator password | Set a unique secret before first startup |
+| `OCR_PROVIDER` | OCR provider (`disabled` by default; `openai` supported by the configured adapter) | `disabled` |
+| `OCR_API_KEY` | API key for configured OCR provider | Set only when OCR is enabled |
+| `OCR_API_URL` / `OCR_MODEL` | OCR endpoint and model | Defaults are in `application.yml` |
+| `READING_IMAGES_DIR` / `INSTALLATION_BILLS_DIR` | Local document storage directories | `./uploads/reading-images`, `./uploads/installation-bills` |
+| `MAX_IMAGE_SIZE_BYTES` / `MAX_BILL_SIZE_BYTES` | Upload size limits | 5 MiB / 10 MiB |
+| `ANOMALY_*` | Capacity and historical anomaly thresholds | Defaults are in `application.yml` |
 
 Never use the sample values as production credentials. Generate a unique JWT secret and use a secret manager or deployment environment variables for real deployments.
 
@@ -312,16 +272,16 @@ From the repository root:
 
 ```bash
 cd backend
-mvn clean test                 # compile and run backend tests
-mvn spring-boot:run            # start the API on the configured server port
-mvn clean package              # create the executable JAR
+./mvnw clean test               # compile and run backend tests
+./mvnw spring-boot:run          # start the API on the configured server port
+./mvnw clean package            # create the executable JAR
 ```
 
 Useful local endpoints:
 
 - API base: `http://localhost:8080/api`
 - OpenAPI description: `http://localhost:8080/v3/api-docs`
-- Swagger UI: `http://localhost:8080/swagger-ui/index.html` (the exact redirect may depend on springdoc version/configuration)
+- Swagger UI: `http://localhost:8080/swagger-ui/index.html`
 
 If startup fails, check that MySQL is running, the database credentials match, the database is reachable, and `JWT_SECRET` is configured. If a protected endpoint returns `401`, sign in again and send the bearer token. A `403` generally means the token is valid but the account role or record ownership does not permit the operation. A `409` indicates a conflicting state such as a duplicate period or a reading that is no longer pending.
 
@@ -335,48 +295,53 @@ The intended HTTP semantics are: `400` malformed or field-invalid request; `401`
 |---|---|---|
 | POST | `/api/auth/register`, `/api/auth/login` | Public |
 | POST / GET | `/api/installations` | Prosumer create; authenticated list |
-| GET | `/api/installations/{id}` | Owner / coordinator |
-| POST | `/api/installations/{id}/readings` | Prosumer owner |
-| GET | `/api/readings?status=PENDING&page=0&size=20` | Coordinator |
+| GET / PUT / DELETE | `/api/installations/{id}` | Owner / coordinator (delete/update) |
+| POST | `/api/installations/{id}/readings` or `/api/readings` (multipart; the latter includes `installationId`) | Prosumer owner / coordinator |
+| GET | `/api/readings?status=&installationId=&mine=&page=0&size=20` | Authenticated; coordinator can query across owners |
+| GET | `/api/readings/pending` | Coordinator |
 | PATCH | `/api/readings/{id}/review` | Coordinator |
-| PATCH | `/api/readings/{id}/correction` | Owner prosumer; previously reviewed reading |
-| GET | `/api/readings/{id}/revisions` | Owner / coordinator |
+| GET | `/api/readings/{id}/image` | Owner / coordinator |
 | GET | `/api/insights/community?from=YYYY-MM-DD&to=YYYY-MM-DD` | Authenticated member |
-| GET | `/api/insights/installation/{id}` | Owner / coordinator |
+| GET | `/api/insights/installations/{id}` | Owner / coordinator |
 | POST / GET | `/api/community-posts` | Authenticated submit; published list |
 | PATCH | `/api/community-posts/{id}/moderate?status=PUBLISHED` | Coordinator |
-| GET | `/api/reports/energy?period=monthly&from=&to=` | Coordinator, CSV |
+| GET | `/api/reports/energy?period=monthly&from=&to=` | Coordinator, JSON |
+| GET | `/api/reports/energy/export?period=monthly&from=&to=` | Coordinator, CSV download |
+| GET | `/api/users` | Coordinator |
+| PATCH | `/api/users/{id}/role` | Coordinator |
 | GET | `/api/notifications` | Authenticated user |
-| GET | `/api/quality/summary` | Authenticated |
-| POST | `/api/installations/{id}/readings/csv/preview` | Prosumer owner; multipart `file` |
-| GET | `/api/quality/anomalies?months=12` | Authenticated |
-| POST / GET | `/api/emission-factors` | Coordinator create; authenticated list |
+| PATCH | `/api/notifications/{id}/read` and `/api/notifications/read-all` | Authenticated user |
+| POST | `/api/installations/{id}/readings/import` | Prosumer owner / coordinator; multipart `file` |
+| POST | `/api/installations/{id}/bill` | Owner / coordinator; multipart bill upload |
+| GET | `/api/installations/{id}/bill` and `/api/installations/{id}/bills` | Owner / coordinator |
+| GET | `/api/installations/{id}/bill/file` and `/api/installations/{id}/bills/{billId}/file` | Owner / coordinator; bill download |
+| POST / GET / DELETE | `/api/emission-factors` and `/api/emission-factors/{id}` | Coordinator create/delete; authenticated list |
 | GET | `/api/reports/impact?from=YYYY-MM-DD&to=YYYY-MM-DD` | Coordinator |
 
 ## Measurement and interpretation
 
 - Official community totals include only `APPROVED` records.
-- Generation/consumption values are platform-submitted readings, not independently verified meter telemetry.
-- `estimatedSelfConsumptionKwh` currently uses `min(total generation, total consumption)` as a simple aggregate indicator. It is not a time-matched physical self-consumption calculation.
+- Generation/consumption values are platform-submitted readings, not independently verified meter telemetry. Meter photographs and electricity bills support OCR-assisted checks but do not constitute certified meter verification.
+- `estimatedSelfConsumptionKwh` is an aggregate estimate and should not be interpreted as a time-matched physical self-consumption calculation.
 - The impact endpoint reports an estimate only where a factor matches the installation area string and is effective by the reading period end. Each line includes the factor, source, effective date and calculation period. This is an estimate, not a verified environmental outcome. The cooperative must ensure installation area values match its configured factor-region labels.
 - The platform does not trade electricity, allocate energy legally, reserve shared capacity or control grid dispatch.
 
 ## Testing
 
-See `docs/TEST_PLAN.md` for acceptance scenarios and `docs/IMPLEMENTATION_STATUS.md` for an honest requirement-by-requirement status. Import the Postman collection and set its variables. Run backend tests with `cd backend && mvn test`; build the frontend with `cd frontend && npm run build`.
+The repository includes backend integration/unit tests under `backend/src/test/`, including reading anomaly/image and two-document verification tests. The `docs/` folder currently contains ERD, UML and workflow diagrams; the previously referenced `docs/TEST_PLAN.md`, `docs/IMPLEMENTATION_STATUS.md` and Postman collection are not present in this archive. Run backend tests with `cd backend && ./mvnw test` (or `mvn test` if Maven is installed); build the frontend with `cd frontend && npm run build`.
 
-**Execution status:** this deliverable was generated as source code and documentation. The environment used to prepare it did not have Maven, MySQL or installed npm packages, so no successful backend compilation, database integration test, browser test, screenshot evidence or deployment is claimed. Run the commands above in an environment with the prerequisites and record the actual results.
+**Execution status:** source files and automated tests are included in the archive. The source archive inspection does not establish that the tests, frontend build, database integration or deployment have been run successfully. Run the commands above in an environment with the prerequisites and record the actual results.
 
 ## Important hardening / remaining work before production
 
-- Add Flyway migrations, managed secrets, refresh-token rotation, account verification, password reset, rate limiting and security audit review.
+- Flyway dependency and an initial migration file are present, but Flyway is disabled in `application.yml`; enable/configure migrations and verify schema alignment. Add managed secrets, refresh-token rotation, account verification, password reset, rate limiting and security audit review.
 - Add service-layer transaction boundaries and a persistent audit-event log; current entities include timestamps and review records, but not a full immutable audit trail.
-- CSV upload currently provides a strict four-column preview (`period_start,period_end,generation_kwh,consumption_kwh`) with row-level validation; it does not import automatically, support quoted commas, or provide column mapping/idempotency keys. Valid rows must still be submitted through the normal reading endpoint.
-- Correction history is implemented in source: a reviewed reading can be corrected by its owner, the previous values/status/actor/note are snapshotted, and the corrected reading returns to PENDING. It still needs transactional/integration tests.
-- Quality screening flags capacity-ceiling violations, invalid periods and missing approved calendar months since installation commissioning. Rolling-average jumps and configurable thresholds remain to be implemented. Missing-month flags are completeness prompts, not proof that a reading is actually missing if a meter uses a different reporting cadence.
+- CSV upload imports rows directly using Apache Commons CSV. It requires `period_start`, `period_end`, `generation_kwh` and `consumption_kwh` headers (header matching is case-insensitive; compact header variants are also accepted). Each accepted row is saved as a pending reading; row-level errors are returned for invalid rows. General column mapping and idempotency tooling are not provided.
+- The current reading workflow supports a new reading that supersedes an earlier approved reading. When the new reading is approved, the earlier approved record is marked `SUPERSEDED`. The prior README's separate correction/revision-snapshot API is not present in this source snapshot.
+- Quality screening flags solar capacity-plausibility excesses, historical generation/consumption deviations and gaps between approved reading periods. Thresholds are configurable through `ANOMALY_*` settings. These are decision-support warnings, not proof of fraud, meter failure or missing data.
 - Add member-meter support, cooperative membership model, organization isolation and pagination/filtering for all large lists.
-- Emission-factor creation/listing and factor-backed impact estimates are implemented in source; update/delete, overlap prevention and automated verification remain outstanding.
-- Add complete Postman negative/error cases and automated integration/security tests.
-- Docker Compose, backend/frontend Dockerfiles and Nginx reverse-proxy configuration are included for local demonstration. CI, structured logs, accessibility review and genuine workflow screenshots remain outstanding.
+- Emission-factor creation, listing, deletion and factor-backed impact estimates are implemented in source; update, overlap prevention and automated factor verification remain outstanding.
+- Add a maintained API collection, complete negative/error cases and broader automated integration/security tests.
+- Docker Compose, Dockerfiles and Nginx reverse-proxy configuration are not included in this source archive. CI, structured logs, accessibility review and genuine workflow screenshots remain outstanding.
 
 The frontend includes a self-service registration screen. The user password-hash field is excluded from Jackson serialization to reduce the risk of leaking it through nested entity responses. This is a classroom prototype source package, not a certified energy-management system. Do not claim unimplemented items as completed on a resume or project demonstration.
