@@ -1,3 +1,19 @@
+<<<<<<< HEAD
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.875em;
+  background: rgba(15, 118, 110, 0.08);
+  padding: 2px 6px;
+  border-radius: 4px;
+=======
 :root {
   color-scheme: light;
   font-synthesis: none;
@@ -22,4 +38,5 @@ body,
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+>>>>>>> e5f0113f83cb7e0136cc46bd59bcbb640e79f9e7
 }
