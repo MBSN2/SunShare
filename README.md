@@ -108,113 +108,81 @@ The backend is the application’s trusted layer. React sends requests to the RE
 
 ### Backend source structure (IDE package order)
 
-The backend source tree is organized by business feature. The order below follows the actual Java package layout in the supplied source archive.
+The backend source tree is organized by business feature. The order below follows the package layout shown in the project screenshots: authentication first, shared error handling, community and configuration, then energy and member workflows, followed by security and the application entry point.
 
 ```text
 backend/
-├── .idea/
 ├── .mvn/
+│   └── wrapper/
+│       └── maven-wrapper.properties
 ├── src/
 │   ├── main/
-│   │   ├── java/
-│   │   │   └── com/sunshare/
-│   │   │       │
-│   │   │       ├── auth/                  # Registration, login, users, roles and admin bootstrap
-│   │   │       │   ├── AdminBootstrap
-│   │   │       │   ├── AuthController
-│   │   │       │   ├── AuthDtos
-│   │   │       │   ├── AuthService
-│   │   │       │   ├── Role
-│   │   │       │   ├── User
-│   │   │       │   ├── UserController
-│   │   │       │   └── UserRepository
-│   │   │       │
-│   │   │       ├── common/                # API errors and global exception handling
-│   │   │       │   ├── ApiError
-│   │   │       │   ├── BadRequestException
-│   │   │       │   ├── ConflictException
-│   │   │       │   ├── GlobalExceptionHandler
-│   │   │       │   └── ResourceNotFoundException
-│   │   │       │
-│   │   │       ├── community/             # Community posts and moderation
-│   │   │       │   ├── CommunityController
-│   │   │       │   ├── CommunityDtos
-│   │   │       │   ├── CommunityPost
-│   │   │       │   ├── CommunityRepository
-│   │   │       │   ├── CommunityService
-│   │   │       │   └── PostStatus
-│   │   │       │
-│   │   │       ├── insight/               # Community and installation insights
-│   │   │       │   ├── InsightController
-│   │   │       │   ├── InsightDtos
-│   │   │       │   └── InsightService
-│   │   │       │
-│   │   │       ├── installation/          # Solar installations and electricity-bill documents
-│   │   │       │   ├── Installation
-│   │   │       │   ├── InstallationBill
-│   │   │       │   ├── InstallationBillRepository
-│   │   │       │   ├── InstallationController
-│   │   │       │   ├── InstallationDtos
-│   │   │       │   ├── InstallationRepository
-│   │   │       │   ├── InstallationService
-│   │   │       │   └── InstallationType
-│   │   │       │
-│   │   │       ├── notification/          # In-app notifications
-│   │   │       │   ├── Notification
-│   │   │       │   ├── NotificationController
-│   │   │       │   ├── NotificationDtos
-│   │   │       │   ├── NotificationRepository
-│   │   │       │   └── NotificationService
-│   │   │       │
-│   │   │       ├── reading/               # Energy readings, CSV import, OCR, image storage and anomaly checks
-│   │   │       │   ├── AnomalyDetectionService
-│   │   │       │   ├── ConfiguredOcrService
-│   │   │       │   ├── EnergyReading
-│   │   │       │   ├── OcrService
-│   │   │       │   ├── QualityFlag
-│   │   │       │   ├── ReadingController
-│   │   │       │   ├── ReadingDtos
-│   │   │       │   ├── ReadingImageStorageService
-│   │   │       │   ├── ReadingRepository
-│   │   │       │   ├── ReadingReview
-│   │   │       │   ├── ReadingReviewRepository
-│   │   │       │   ├── ReadingService
-│   │   │       │   ├── ReadingSource
-│   │   │       │   ├── ReadingStatus
-│   │   │       │   ├── ReviewDecision
-│   │   │       │   └── VerificationStatus
-│   │   │       │
-│   │   │       ├── report/                # Energy reports, exports and emission factors
-│   │   │       │   ├── EmissionFactor
-│   │   │       │   ├── EmissionFactorRepository
-│   │   │       │   ├── ReportController
-│   │   │       │   ├── ReportDtos
-│   │   │       │   └── ReportService
-│   │   │       │
-│   │   │       ├── security/              # JWT authentication and security configuration
-│   │   │       │   ├── CustomUserDetailsService
-│   │   │       │   ├── JwtAuthenticationFilter
-│   │   │       │   ├── JwtService
-│   │   │       │   ├── SecurityConfig
-│   │   │       │   ├── SecurityUtils
-│   │   │       │   └── UserPrincipal
-│   │   │       │
-│   │   │       └── BackendApplication.java # Main Spring Boot application
-│   │   │
+│   │   ├── java/com/sunshare/
+│   │   │   ├── auth/
+│   │   │   │   ├── AuthController.java
+│   │   │   │   ├── AuthService.java
+│   │   │   │   ├── LoginRequest.java
+│   │   │   │   ├── RegisterRequest.java
+│   │   │   │   ├── Role.java
+│   │   │   │   ├── User.java
+│   │   │   │   ├── UserController.java
+│   │   │   │   └── UserRepository.java
+│   │   │   ├── common/
+│   │   │   │   └── GlobalExceptionHandler.java
+│   │   │   ├── community/
+│   │   │   │   ├── CommunityController.java
+│   │   │   │   ├── CommunityPost.java
+│   │   │   │   ├── CommunityRepository.java
+│   │   │   │   └── CommunityService.java
+│   │   │   ├── config/
+│   │   │   │   └── SecurityConfig.java
+│   │   │   ├── emission/
+│   │   │   │   ├── EmissionFactor.java
+│   │   │   │   └── EmissionFactorRepository.java
+│   │   │   ├── energy/
+│   │   │   │   └── (energy domain classes and services)
+│   │   │   ├── insight/
+│   │   │   │   ├── InsightController.java
+│   │   │   │   └── InsightService.java
+│   │   │   ├── installation/
+│   │   │   │   ├── Installation.java
+│   │   │   │   ├── InstallationController.java
+│   │   │   │   ├── InstallationRepository.java
+│   │   │   │   └── InstallationService.java
+│   │   │   ├── listing/
+│   │   │   │   └── (listing domain classes and services)
+│   │   │   ├── notification/
+│   │   │   │   ├── Notification.java
+│   │   │   │   ├── NotificationController.java
+│   │   │   │   ├── NotificationRepository.java
+│   │   │   │   └── NotificationService.java
+│   │   │   ├── reading/
+│   │   │   │   ├── EnergyReading.java
+│   │   │   │   ├── ReadingController.java
+│   │   │   │   ├── ReadingRepository.java
+│   │   │   │   └── ReadingService.java
+│   │   │   ├── security/
+│   │   │   │   ├── CustomUserDetailsService.java
+│   │   │   │   ├── JwtAuthenticationFilter.java
+│   │   │   │   └── JwtService.java
+│   │   │   └── BackendApplication.java
 │   │   └── resources/
-│   │       ├── db.migration/              # Database migration scripts
-│   │       └── application.yml            # Application and database configuration
-│   │
-│   └── test/                              # Backend unit and integration tests
-│
-├── target/                                # Maven build output
-├── uploads/                               # Uploaded document and image storage
-├── .env.example                           # Example environment variables
-├── .gitattributes
+│   │       ├── db.migration/
+│   │       └── application.yml
+│   └── test/
+│       ├── java/com/sunshare/
+│       │   ├── energy/
+│       │   ├── installation/
+│       │   ├── listing/
+│       │   └── BackendApplicationTests.java
+│       └── resources/
+│           └── application-test.yml
+├── target/                         # generated by Maven; do not commit
+├── .env.example
 ├── .gitignore
-├── mvnw                                   # Maven wrapper for Linux/macOS
-├── mvnw.cmd                               # Maven wrapper for Windows
-└── pom.xml                                # Maven dependencies and project configuration
+├── mvnw
+├── mvnw.cmd
+└── pom.xml
 ```
 
 **Note:** `target/` is Maven build output, not source code. It is generated by `mvn package` or `mvn test` and should normally be excluded from Git. The `reading/` package contains OCR, image-storage, verification and anomaly-detection services; `installation/` contains bill upload/history; and `report/` contains energy-report and emission-factor functionality. Runtime uploads are stored under the configured upload directories.
