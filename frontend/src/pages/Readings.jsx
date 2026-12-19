@@ -19,6 +19,7 @@ import { useAuth } from '../auth/AuthContext';
 import DataTable from '../components/DataTable';
 import StatusChip from '../components/StatusChip';
 import { palette } from '../theme';
+import { getTodayLocalIso } from '../utils/dates';
 
 const SAMPLE_CSV = `period_start,period_end,generation_kwh,consumption_kwh,correction_reason
 2026-01-01,2026-01-31,480.5,310.2,
@@ -27,6 +28,7 @@ const SAMPLE_CSV = `period_start,period_end,generation_kwh,consumption_kwh,corre
 
 export default function Readings() {
   const { user } = useAuth();
+  const todayIso = getTodayLocalIso();
   const [tab, setTab] = useState(0);
   const [installations, setInstallations] = useState([]);
   const [selectedInstId, setSelectedInstId] = useState('');
@@ -120,8 +122,20 @@ export default function Readings() {
 
   const handleManualSubmit = async (e) => {
     e.preventDefault();
+    const today = getTodayLocalIso();
     if (!selectedInstId) {
       setFeedback({ type: 'error', message: 'Please register or select an installation first.' });
+      return;
+    }
+    if (manualForm.periodStart > today || manualForm.periodEnd > today) {
+      setFeedback({
+        type: 'error',
+        message: `Reading period dates cannot be in the future (must be on or before ${today}).`,
+      });
+      return;
+    }
+    if (manualForm.periodEnd < manualForm.periodStart) {
+      setFeedback({ type: 'error', message: 'Period End must be on or after Period Start.' });
       return;
     }
     if (!meterImage) {
@@ -402,7 +416,12 @@ export default function Readings() {
                     type="date"
                     value={manualForm.periodStart}
                     onChange={(e) => setManualForm((p) => ({ ...p, periodStart: e.target.value }))}
-                    slotProps={{ inputLabel: { shrink: true } }}
+                    slotProps={{
+                      inputLabel: { shrink: true },
+                      htmlInput: {
+                        max: manualForm.periodEnd && manualForm.periodEnd < todayIso ? manualForm.periodEnd : todayIso,
+                      },
+                    }}
                     size="small"
                     required
                     fullWidth
@@ -414,7 +433,13 @@ export default function Readings() {
                     type="date"
                     value={manualForm.periodEnd}
                     onChange={(e) => setManualForm((p) => ({ ...p, periodEnd: e.target.value }))}
-                    slotProps={{ inputLabel: { shrink: true } }}
+                    slotProps={{
+                      inputLabel: { shrink: true },
+                      htmlInput: {
+                        min: manualForm.periodStart || undefined,
+                        max: todayIso,
+                      },
+                    }}
                     size="small"
                     required
                     fullWidth

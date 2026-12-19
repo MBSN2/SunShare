@@ -174,6 +174,13 @@ public class InsightService {
     }
 
     private void validateDateRange(LocalDate from, LocalDate to) {
+        LocalDate today = LocalDate.now();
+        if (from != null && from.isAfter(today)) {
+            throw new BadRequestException("'from' date cannot be in the future");
+        }
+        if (to != null && to.isAfter(today)) {
+            throw new BadRequestException("'to' date cannot be in the future");
+        }
         if (from != null && to != null && to.isBefore(from)) {
             throw new BadRequestException("'to' date must be on or after 'from' date");
         }

@@ -28,6 +28,7 @@ import { getApiErrorMessage } from '../api/client';
 import { reportsApi } from '../api/reports';
 import DataTable from '../components/DataTable';
 import { palette } from '../theme';
+import { getTodayLocalIso } from '../utils/dates';
 
 const fmt = (val, dec = 1) =>
   Number(val || 0).toLocaleString(undefined, {
@@ -36,6 +37,7 @@ const fmt = (val, dec = 1) =>
   });
 
 export default function Reports() {
+  const todayIso = getTodayLocalIso();
   const [period, setPeriod] = useState('monthly');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -254,16 +256,38 @@ export default function Reports() {
             type="date"
             size="small"
             value={from}
-            onChange={(e) => setFrom(e.target.value)}
-            slotProps={{ inputLabel: { shrink: true } }}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val && val > todayIso) {
+                setFeedback({ type: 'error', message: `From date cannot be in the future (max ${todayIso}).` });
+                return;
+              }
+              setFeedback({ type: '', message: '' });
+              setFrom(val);
+            }}
+            slotProps={{
+              inputLabel: { shrink: true },
+              htmlInput: { max: to && to < todayIso ? to : todayIso },
+            }}
           />
           <TextField
             label="To date"
             type="date"
             size="small"
             value={to}
-            onChange={(e) => setTo(e.target.value)}
-            slotProps={{ inputLabel: { shrink: true } }}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val && val > todayIso) {
+                setFeedback({ type: 'error', message: `To date cannot be in the future (max ${todayIso}).` });
+                return;
+              }
+              setFeedback({ type: '', message: '' });
+              setTo(val);
+            }}
+            slotProps={{
+              inputLabel: { shrink: true },
+              htmlInput: { min: from || undefined, max: todayIso },
+            }}
           />
           {(from || to) && (
             <Button

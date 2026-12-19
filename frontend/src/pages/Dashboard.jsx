@@ -27,6 +27,7 @@ import BecomeProsumerSection from '../components/BecomeProsumerSection';
 import DataTable from '../components/DataTable';
 import ProsumerVerificationSection from '../components/ProsumerVerificationSection';
 import { palette } from '../theme';
+import { getTodayLocalIso } from '../utils/dates';
 
 function KpiCard({ title, value, subtitle, accent = palette.moss }) {
   return (
@@ -54,6 +55,7 @@ const formatNumber = (val, decimals = 1) =>
 
 export default function Dashboard() {
   const { user, hasRole } = useAuth();
+  const todayIso = getTodayLocalIso();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [data, setData] = useState(null);
@@ -96,6 +98,15 @@ export default function Dashboard() {
 
   const handleFilterSubmit = (e) => {
     e.preventDefault();
+    const today = getTodayLocalIso();
+    if ((from && from > today) || (to && to > today)) {
+      setError(`Date range cannot include future dates (must be on or before ${today}).`);
+      return;
+    }
+    if (from && to && to < from) {
+      setError('To date must be on or after From date.');
+      return;
+    }
     loadInsights(from, to);
   };
 
@@ -183,16 +194,38 @@ export default function Dashboard() {
             type="date"
             size="small"
             value={from}
-            onChange={(e) => setFrom(e.target.value)}
-            slotProps={{ inputLabel: { shrink: true } }}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val && val > todayIso) {
+                setError(`Date range cannot include future dates (max ${todayIso}).`);
+                return;
+              }
+              setError('');
+              setFrom(val);
+            }}
+            slotProps={{
+              inputLabel: { shrink: true },
+              htmlInput: { max: to && to < todayIso ? to : todayIso },
+            }}
           />
           <TextField
             label="To date"
             type="date"
             size="small"
             value={to}
-            onChange={(e) => setTo(e.target.value)}
-            slotProps={{ inputLabel: { shrink: true } }}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val && val > todayIso) {
+                setError(`Date range cannot include future dates (max ${todayIso}).`);
+                return;
+              }
+              setError('');
+              setTo(val);
+            }}
+            slotProps={{
+              inputLabel: { shrink: true },
+              htmlInput: { min: from || undefined, max: todayIso },
+            }}
           />
           <Button type="submit" variant="outlined" size="small" disabled={loading}>
             Apply Range

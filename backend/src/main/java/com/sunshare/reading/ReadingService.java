@@ -470,6 +470,11 @@ public class ReadingService {
         if (request.periodEnd().isBefore(request.periodStart())) {
             throw new BadRequestException("periodEnd must be on or after periodStart");
         }
+        LocalDate today = LocalDate.now();
+        if (request.periodStart().isAfter(today) || request.periodEnd().isAfter(today)) {
+            throw new BadRequestException(
+                    "Reading period dates cannot be in the future (must be on or before " + today + ")");
+        }
         if (request.generationKwh().compareTo(BigDecimal.ZERO) < 0
                 || request.consumptionKwh().compareTo(BigDecimal.ZERO) < 0) {
             throw new BadRequestException("generationKwh and consumptionKwh must be non-negative");

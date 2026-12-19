@@ -455,4 +455,45 @@ class ReadingAnomalyAndImageIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id==" + anomalousId + ")].anomalyDetected", hasItem(true)));
     }
+
+    @Test
+    void futureDatesAreRejectedInReadingSubmissionAndDashboardRanges() throws Exception {
+        String prosumerToken = registerAndGetToken("Future Guard Prosumer", "futurepro@sunshare.local", "PROSUMER");
+        String coordToken = loginAdminAndGetToken();
+        long instId = createSolarInstallation(prosumerToken, 5.0, "GuardZone");
+
+        String tomorrow = java.time.LocalDate.now().plusDays(1).toString();
+        String today = java.time.LocalDate.now().toString();
+
+        // Future periodEnd rejected on manual reading submission
+        mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
+                        .file(validPng("image"))
+                        .file(validJpg("bill"))
+                        .param("periodStart", today)
+                        .param("periodEnd", tomorrow)
+                        .param("generationKwh", "20.0")
+                        .param("consumptionKwh", "10.0")
+                        .header("Authorization", "Bearer " + prosumerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsStringIgnoringCase("future")));
+
+        // Future dates rejected on community insights, installation insights, and reports
+        mockMvc.perform(get("/api/insights/community")
+                        .param("to", tomorrow)
+                        .header("Authorization", "Bearer " + coordToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsStringIgnoringCase("future")));
+
+        mockMvc.perform(get("/api/insights/installations/" + instId)
+                        .param("from", tomorrow)
+                        .header("Authorization", "Bearer " + prosumerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsStringIgnoringCase("future")));
+
+        mockMvc.perform(get("/api/reports/energy")
+                        .param("to", tomorrow)
+                        .header("Authorization", "Bearer " + coordToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsStringIgnoringCase("future")));
+    }
 }
