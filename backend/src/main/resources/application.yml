@@ -45,6 +45,7 @@ app:
     installation-bills-dir: ${INSTALLATION_BILLS_DIR:./uploads/installation-bills}
     max-image-size-bytes: ${MAX_IMAGE_SIZE_BYTES:5242880}
     max-bill-size-bytes: ${MAX_BILL_SIZE_BYTES:10485760}
+    persist-in-db: ${STORAGE_PERSIST_IN_DB:true}
   ocr:
     provider: ${OCR_PROVIDER:disabled}
     api-url: ${OCR_API_URL:https://api.openai.com/v1/chat/completions}

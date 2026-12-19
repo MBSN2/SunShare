@@ -3,6 +3,7 @@ package com.sunshare.reading;
 import com.sunshare.common.BadRequestException;
 import com.sunshare.common.ResourceNotFoundException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
@@ -19,8 +20,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
+import java.time.Instant;
 import java.util.Iterator;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -51,16 +54,22 @@ public class ReadingImageStorageService {
     private final Path billStorageRoot;
     private final long maxImageSizeBytes;
     private final long maxBillSizeBytes;
+    private final StoredFileRepository storedFileRepository;
+    private final boolean persistInDb;
 
     public ReadingImageStorageService(
             @Value("${app.storage.reading-images-dir:./uploads/reading-images}") String imageStorageDir,
             @Value("${app.storage.installation-bills-dir:./uploads/installation-bills}") String billStorageDir,
             @Value("${app.storage.max-image-size-bytes:5242880}") long maxImageSizeBytes,
-            @Value("${app.storage.max-bill-size-bytes:10485760}") long maxBillSizeBytes) {
+            @Value("${app.storage.max-bill-size-bytes:10485760}") long maxBillSizeBytes,
+            StoredFileRepository storedFileRepository,
+            @Value("${app.storage.persist-in-db:true}") boolean persistInDb) {
         this.imageStorageRoot = Paths.get(imageStorageDir).toAbsolutePath().normalize();
         this.billStorageRoot = Paths.get(billStorageDir).toAbsolutePath().normalize();
         this.maxImageSizeBytes = maxImageSizeBytes;
         this.maxBillSizeBytes = maxBillSizeBytes;
+        this.storedFileRepository = storedFileRepository;
+        this.persistInDb = persistInDb;
         try {
             Files.createDirectories(this.imageStorageRoot);
             Files.createDirectories(this.billStorageRoot);
@@ -91,19 +100,19 @@ public class ReadingImageStorageService {
     }
 
     public LoadedImage load(String storedReference) {
-        return loadFromRoot(storedReference, imageStorageRoot, SAFE_IMAGE_FILENAME_PATTERN, "Reading photograph not found");
+        return loadFromRoot(storedReference, imageStorageRoot, "reading-images", SAFE_IMAGE_FILENAME_PATTERN, "Reading photograph not found");
     }
 
     public LoadedImage loadBill(String storedReference) {
-        return loadFromRoot(storedReference, billStorageRoot, SAFE_BILL_FILENAME_PATTERN, "Electricity bill document not found");
+        return loadFromRoot(storedReference, billStorageRoot, "installation-bills", SAFE_BILL_FILENAME_PATTERN, "Electricity bill document not found");
     }
 
     public void deleteQuietly(String storedReference) {
-        deleteFromRootQuietly(storedReference, imageStorageRoot, SAFE_IMAGE_FILENAME_PATTERN);
+        deleteFromRootQuietly(storedReference, imageStorageRoot, "reading-images", SAFE_IMAGE_FILENAME_PATTERN);
     }
 
     public void deleteBillQuietly(String storedReference) {
-        deleteFromRootQuietly(storedReference, billStorageRoot, SAFE_BILL_FILENAME_PATTERN);
+        deleteFromRootQuietly(storedReference, billStorageRoot, "installation-bills", SAFE_BILL_FILENAME_PATTERN);
     }
 
     private StoredDocument storeInternal(
@@ -148,6 +157,26 @@ public class ReadingImageStorageService {
             throw new IllegalStateException("Failed to persist uploaded document", ex);
         }
 
+        if (persistInDb) {
+            String bucket = allowPdf ? "installation-bills" : "reading-images";
+            try {
+                storedFileRepository.save(new StoredFile(
+                        buildFileKey(bucket, uniqueName),
+                        detected.mediaType.toString(),
+                        bytes,
+                        bytes.length,
+                        Instant.now()
+                ));
+            } catch (RuntimeException ex) {
+                try {
+                    Files.deleteIfExists(target);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup
+                }
+                throw ex;
+            }
+        }
+
         String sanitizedOriginal = sanitizeOriginalFilename(file.getOriginalFilename(), detected.extension);
         return new StoredDocument(
                 uniqueName,
@@ -161,6 +190,7 @@ public class ReadingImageStorageService {
     private LoadedImage loadFromRoot(
             String storedReference,
             Path root,
+            String bucket,
             Pattern pattern,
             String notFoundMessage) {
         if (storedReference == null || storedReference.isBlank()) {
@@ -168,11 +198,6 @@ public class ReadingImageStorageService {
         }
         if (!pattern.matcher(storedReference).matches()) {
             throw new BadRequestException("Invalid document reference");
-        }
-
-        Path target = resolveSafePath(root, storedReference);
-        if (!Files.exists(target) || !Files.isRegularFile(target)) {
-            throw new ResourceNotFoundException(notFoundMessage);
         }
 
         String lower = storedReference.toLowerCase(Locale.ROOT);
@@ -185,10 +210,29 @@ public class ReadingImageStorageService {
             mediaType = MediaType.IMAGE_JPEG;
         }
 
-        return new LoadedImage(new FileSystemResource(target), mediaType, storedReference);
+        Path target = resolveSafePath(root, storedReference);
+        if (Files.exists(target) && Files.isRegularFile(target)) {
+            return new LoadedImage(new FileSystemResource(target), mediaType, storedReference);
+        }
+
+        if (persistInDb) {
+            Optional<StoredFile> stored = storedFileRepository.findById(buildFileKey(bucket, storedReference));
+            if (stored.isPresent()) {
+                StoredFile file = stored.get();
+                MediaType storedMediaType = mediaType;
+                try {
+                    storedMediaType = MediaType.parseMediaType(file.getContentType());
+                } catch (Exception ignored) {
+                    // Fallback to extension-derived media type
+                }
+                return new LoadedImage(new ByteArrayResource(file.getData()), storedMediaType, storedReference);
+            }
+        }
+
+        throw new ResourceNotFoundException(notFoundMessage);
     }
 
-    private void deleteFromRootQuietly(String storedReference, Path root, Pattern pattern) {
+    private void deleteFromRootQuietly(String storedReference, Path root, String bucket, Pattern pattern) {
         if (storedReference == null || !pattern.matcher(storedReference).matches()) {
             return;
         }
@@ -198,6 +242,17 @@ public class ReadingImageStorageService {
         } catch (Exception ignored) {
             // Best-effort cleanup on rollback
         }
+        if (persistInDb) {
+            try {
+                storedFileRepository.deleteById(buildFileKey(bucket, storedReference));
+            } catch (Exception ignored) {
+                // Best-effort cleanup on rollback
+            }
+        }
+    }
+
+    private String buildFileKey(String bucket, String storedReference) {
+        return bucket + "/" + storedReference;
     }
 
     private void validateDeclaredExtensionAndMime(MultipartFile file, boolean allowPdf) {

@@ -169,3 +169,11 @@ CREATE TABLE IF NOT EXISTS prosumer_applications (
 
 CREATE INDEX IF NOT EXISTS idx_prosumer_app_member_submitted ON prosumer_applications (member_id, submitted_at);
 CREATE INDEX IF NOT EXISTS idx_prosumer_app_status_submitted ON prosumer_applications (status, submitted_at);
+
+CREATE TABLE IF NOT EXISTS stored_files (
+    file_key     VARCHAR(255) NOT NULL PRIMARY KEY,
+    content_type VARCHAR(100) NOT NULL,
+    data         LONGBLOB     NOT NULL,
+    size_bytes   BIGINT       NOT NULL,
+    created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
