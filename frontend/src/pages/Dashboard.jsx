@@ -23,7 +23,9 @@ import {
 import { getApiErrorMessage } from '../api/client';
 import { insightsApi } from '../api/insights';
 import { useAuth } from '../auth/AuthContext';
+import BecomeProsumerSection from '../components/BecomeProsumerSection';
 import DataTable from '../components/DataTable';
+import ProsumerVerificationSection from '../components/ProsumerVerificationSection';
 import { palette } from '../theme';
 
 function KpiCard({ title, value, subtitle, accent = palette.moss }) {
@@ -169,6 +171,10 @@ export default function Dashboard() {
           )}
         </Stack>
       </Box>
+
+      {(hasRole('MEMBER') || hasRole('PROSUMER')) && <BecomeProsumerSection />}
+
+      {hasRole('COORDINATOR') && <ProsumerVerificationSection />}
 
       <Paper component="form" onSubmit={handleFilterSubmit} sx={{ p: 2.25 }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>

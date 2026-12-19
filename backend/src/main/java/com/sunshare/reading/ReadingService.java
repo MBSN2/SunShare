@@ -75,14 +75,12 @@ public class ReadingService {
         ReadingImageStorageService.StoredImage storedImage = imageStorageService.store(imageFile);
         InstallationBill attachedBill = null;
         try {
-            if (billFile != null && !billFile.isEmpty()) {
-                User uploader = securityUtils.getCurrentUser();
-                attachedBill = installationService.attachBill(installation, uploader, billFile);
-            } else {
-                attachedBill = installationBillRepository
-                        .findFirstByInstallationIdAndActiveTrueOrderByUploadedAtDesc(installation.getId())
-                        .orElse(null);
+            if (billFile == null || billFile.isEmpty()) {
+                throw new BadRequestException(
+                        "Electricity bill image or document (JPG, JPEG, PNG, or PDF) is required along with meter photograph");
             }
+            User uploader = securityUtils.getCurrentUser();
+            attachedBill = installationService.attachBill(installation, uploader, billFile);
             OcrService.MeterOcrResult meterOcr = safeExtractMeterOcr(storedImage);
 
             EnergyReading saved = createPendingReading(

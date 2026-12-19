@@ -8,6 +8,8 @@ import InstallationDetail from './pages/InstallationDetail';
 import Installations from './pages/Installations';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
+import ProsumerApplicationReview from './pages/ProsumerApplicationReview';
+import ProsumerVerification from './pages/ProsumerVerification';
 import Readings from './pages/Readings';
 import Register from './pages/Register';
 import Reports from './pages/Reports';
@@ -46,6 +48,22 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={['COORDINATOR']}>
                   <ReviewQueue />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/prosumer-applications"
+              element={
+                <ProtectedRoute allowedRoles={['COORDINATOR']}>
+                  <ProsumerVerification />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/prosumer-applications/:id"
+              element={
+                <ProtectedRoute allowedRoles={['COORDINATOR']}>
+                  <ProsumerApplicationReview />
                 </ProtectedRoute>
               }
             />

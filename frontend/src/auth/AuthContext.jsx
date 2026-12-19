@@ -84,6 +84,18 @@ export function AuthProvider({ children }) {
     [persistSession],
   );
 
+  const refreshUser = useCallback(async () => {
+    if (!token) return null;
+    try {
+      const me = await authApi.me();
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(me));
+      setUser(me);
+      return me;
+    } catch {
+      return null;
+    }
+  }, [token]);
+
   const value = useMemo(
     () => ({
       token,
@@ -93,9 +105,10 @@ export function AuthProvider({ children }) {
       login,
       register,
       logout,
+      refreshUser,
       hasRole: (...roles) => Boolean(user && roles.includes(user.role)),
     }),
-    [token, user, loading, login, register, logout],
+    [token, user, loading, login, register, logout, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

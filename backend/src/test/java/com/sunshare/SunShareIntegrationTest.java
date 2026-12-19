@@ -227,6 +227,7 @@ class SunShareIntegrationTest {
         // Submit initial reading (valid, within capacity)
         MvcResult submitRes = mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
                         .file(createSamplePng("image"))
+                        .file(createSamplePng("bill"))
                         .param("periodStart", "2026-01-01")
                         .param("periodEnd", "2026-01-31")
                         .param("generationKwh", "450.0")
@@ -243,6 +244,7 @@ class SunShareIntegrationTest {
         // Duplicate PENDING submission -> 409 Conflict
         mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
                         .file(createSamplePng("image"))
+                        .file(createSamplePng("bill"))
                         .param("periodStart", "2026-01-01")
                         .param("periodEnd", "2026-01-31")
                         .param("generationKwh", "460.0")
@@ -294,6 +296,7 @@ class SunShareIntegrationTest {
         // Submitting for same APPROVED period WITHOUT correctionReason -> 409 Conflict
         mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
                         .file(createSamplePng("image"))
+                        .file(createSamplePng("bill"))
                         .param("periodStart", "2026-01-01")
                         .param("periodEnd", "2026-01-31")
                         .param("generationKwh", "500.0")
@@ -304,6 +307,7 @@ class SunShareIntegrationTest {
         // Submitting correction WITH correctionReason -> PENDING with supersedesReadingId
         MvcResult corrRes = mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
                         .file(createSamplePng("image"))
+                        .file(createSamplePng("bill"))
                         .param("periodStart", "2026-01-01")
                         .param("periodEnd", "2026-01-31")
                         .param("generationKwh", "500.0")
@@ -339,6 +343,7 @@ class SunShareIntegrationTest {
         // Quality flag: EXCEEDS_CAPACITY (5 kW * 12h * 31d = 1860 kWh max; 3000 kWh flags EXCEEDS_CAPACITY)
         mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
                         .file(createSamplePng("image"))
+                        .file(createSamplePng("bill"))
                         .param("periodStart", "2026-03-01")
                         .param("periodEnd", "2026-03-31")
                         .param("generationKwh", "3000.0")
@@ -435,6 +440,7 @@ class SunShareIntegrationTest {
         long instId = createInstallation(prosumerToken, "SOLAR", 8.0, "SouthZone");
         MvcResult readingRes = mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
                         .file(createSamplePng("image"))
+                        .file(createSamplePng("bill"))
                         .param("periodStart", "2026-05-01")
                         .param("periodEnd", "2026-05-31")
                         .param("generationKwh", "800.0")

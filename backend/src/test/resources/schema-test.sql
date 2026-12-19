@@ -144,3 +144,28 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 
 CREATE INDEX IF NOT EXISTS idx_notification_user_read ON notifications (user_id, read_at, created_at);
+
+CREATE TABLE IF NOT EXISTS prosumer_applications (
+    id                            BIGINT AUTO_INCREMENT PRIMARY KEY,
+    member_id                     BIGINT        NOT NULL,
+    solar_capacity                DECIMAL(10,2) NOT NULL,
+    installation_address          VARCHAR(255)  NOT NULL,
+    service_number                VARCHAR(100)  NOT NULL,
+    details_verified              BOOLEAN       NOT NULL DEFAULT FALSE,
+    installation_details_verified BOOLEAN       NOT NULL DEFAULT FALSE,
+    service_number_verified       BOOLEAN       NOT NULL DEFAULT FALSE,
+    status                        VARCHAR(20)   NOT NULL,
+    coordinator_remarks           VARCHAR(1000),
+    rejection_reason              VARCHAR(1000),
+    reviewed_by                   BIGINT,
+    submitted_at                  TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at                   TIMESTAMP     NULL,
+    created_at                    TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at                    TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (member_id) REFERENCES users(id),
+    FOREIGN KEY (reviewed_by) REFERENCES users(id),
+    CONSTRAINT chk_prosumer_app_capacity CHECK (solar_capacity > 0)
+);
+
+CREATE INDEX IF NOT EXISTS idx_prosumer_app_member_submitted ON prosumer_applications (member_id, submitted_at);
+CREATE INDEX IF NOT EXISTS idx_prosumer_app_status_submitted ON prosumer_applications (status, submitted_at);

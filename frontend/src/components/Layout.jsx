@@ -20,6 +20,7 @@ const NAV_ITEMS = [
   { label: 'Dashboard', to: '/dashboard', roles: ['PROSUMER', 'MEMBER', 'COORDINATOR'] },
   { label: 'Installations', to: '/installations', roles: ['PROSUMER', 'MEMBER', 'COORDINATOR'] },
   { label: 'Readings & CSV', to: '/readings', roles: ['PROSUMER', 'COORDINATOR'] },
+  { label: 'Prosumer Verification', to: '/prosumer-applications', roles: ['COORDINATOR'] },
   { label: 'Review Queue', to: '/review-queue', roles: ['COORDINATOR'] },
   { label: 'Members & Roles', to: '/users', roles: ['COORDINATOR'] },
   { label: 'Community Hub', to: '/community', roles: ['PROSUMER', 'MEMBER', 'COORDINATOR'] },

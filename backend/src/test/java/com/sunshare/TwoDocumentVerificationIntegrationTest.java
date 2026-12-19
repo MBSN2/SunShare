@@ -228,6 +228,17 @@ class TwoDocumentVerificationIntegrationTest {
                 .andReturn();
         long instId = objectMapper.readTree(instRes.getResponse().getContentAsString()).get("id").asLong();
 
+        // Omitting mandatory electricity bill on reading submission must be rejected even if installation has a prior bill
+        mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
+                        .file(validPng("image"))
+                        .param("periodStart", "2026-01-01")
+                        .param("periodEnd", "2026-01-31")
+                        .param("generationKwh", "450.0")
+                        .param("consumptionKwh", "200.0")
+                        .header("Authorization", "Bearer " + prosumerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsStringIgnoringCase("bill")));
+
         // A. MATCHED meter number and reading
         when(ocrService.extractMeterPhoto(any(), anyString())).thenReturn(new OcrService.MeterOcrResult(
                 VerificationStatus.OCR_COMPLETED,
@@ -238,6 +249,7 @@ class TwoDocumentVerificationIntegrationTest {
         ));
         MvcResult matchedRes = mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
                         .file(validPng("image"))
+                        .file(validPdfBill("bill", "verify-bill-jan.pdf"))
                         .param("periodStart", "2026-01-01")
                         .param("periodEnd", "2026-01-31")
                         .param("generationKwh", "450.0")
@@ -262,6 +274,7 @@ class TwoDocumentVerificationIntegrationTest {
         ));
         mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
                         .file(validPng("image"))
+                        .file(validPdfBill("bill", "verify-bill-feb.pdf"))
                         .param("periodStart", "2026-02-01")
                         .param("periodEnd", "2026-02-28")
                         .param("generationKwh", "2500.0")
@@ -284,6 +297,7 @@ class TwoDocumentVerificationIntegrationTest {
         ));
         mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
                         .file(validPng("image"))
+                        .file(validPdfBill("bill", "verify-bill-mar.pdf"))
                         .param("periodStart", "2026-03-01")
                         .param("periodEnd", "2026-03-31")
                         .param("generationKwh", "420.0")
@@ -299,6 +313,7 @@ class TwoDocumentVerificationIntegrationTest {
                 .thenThrow(new RuntimeException("Simulated OCR timeout"));
         mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
                         .file(validPng("image"))
+                        .file(validPdfBill("bill", "verify-bill-apr.pdf"))
                         .param("periodStart", "2026-04-01")
                         .param("periodEnd", "2026-04-30")
                         .param("generationKwh", "410.0")

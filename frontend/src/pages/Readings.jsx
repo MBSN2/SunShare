@@ -128,6 +128,13 @@ export default function Readings() {
       setFeedback({ type: 'error', message: 'Please upload a JPG, JPEG, or PNG photograph of your meter or inverter.' });
       return;
     }
+    if (!billFile) {
+      setFeedback({
+        type: 'error',
+        message: 'Please upload an electricity bill image or PDF (JPG, JPEG, PNG, or PDF) along with the meter photo.',
+      });
+      return;
+    }
     setManualSubmitting(true);
     setFeedback({ type: '', message: '' });
     try {
@@ -455,12 +462,16 @@ export default function Readings() {
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                     <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
                       <Button variant="outlined" component="label" size="small">
-                        Upload Meter / Inverter Photo (JPG/PNG)
+                        Upload Meter / Inverter Photo (JPG/PNG) *
                         <input
                           type="file"
                           accept="image/jpeg,image/png,.jpg,.jpeg,.png"
                           hidden
-                          onChange={(e) => setMeterImage(e.target.files?.[0] || null)}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0] || null;
+                            setMeterImage(file);
+                            e.target.value = '';
+                          }}
                         />
                       </Button>
                       <Typography variant="body2" color={meterImage ? 'text.primary' : 'text.secondary'}>
@@ -470,20 +481,22 @@ export default function Readings() {
 
                     <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
                       <Button variant="outlined" component="label" size="small">
-                        Upload Electricity Bill (PDF/JPG/PNG)
+                        Upload Electricity Bill Image / PDF (JPG/PNG/PDF) *
                         <input
                           type="file"
                           accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
                           hidden
-                          onChange={(e) => setBillFile(e.target.files?.[0] || null)}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0] || null;
+                            setBillFile(file);
+                            e.target.value = '';
+                          }}
                         />
                       </Button>
                       <Typography variant="body2" color={billFile ? 'text.primary' : 'text.secondary'}>
                         {billFile
                           ? `Selected: ${billFile.name}`
-                          : installations.find((inst) => String(inst.id) === String(selectedInstId))?.hasActiveBill
-                            ? 'Optional (latest bill already on file — upload to update)'
-                            : 'Optional electricity bill for OCR cross-verification'}
+                          : 'Required electricity bill image or PDF (max 10 MB)'}
                       </Typography>
                     </Box>
                   </Box>
@@ -493,7 +506,7 @@ export default function Readings() {
                     <Button
                       type="submit"
                       variant="contained"
-                      disabled={manualSubmitting || installations.length === 0 || !meterImage}
+                      disabled={manualSubmitting || installations.length === 0 || !meterImage || !billFile}
                     >
                       {manualSubmitting
                         ? 'Submitting...'

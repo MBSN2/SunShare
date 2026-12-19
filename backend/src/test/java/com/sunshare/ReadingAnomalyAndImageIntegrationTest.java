@@ -111,6 +111,7 @@ class ReadingAnomalyAndImageIntegrationTest {
             String cons) throws Exception {
         MvcResult res = mockMvc.perform(multipart("/api/installations/" + installationId + "/readings")
                         .file(validJpg("image"))
+                        .file(validPng("bill"))
                         .param("periodStart", periodStart)
                         .param("periodEnd", periodEnd)
                         .param("generationKwh", gen)
@@ -130,6 +131,7 @@ class ReadingAnomalyAndImageIntegrationTest {
         // 1. Valid PNG succeeds and stores as PENDING without leaking filesystem paths
         MvcResult pngRes = mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
                         .file(validPng("image"))
+                        .file(validJpg("bill"))
                         .param("periodStart", "2026-01-01")
                         .param("periodEnd", "2026-01-31")
                         .param("generationKwh", "400.0")
@@ -148,6 +150,7 @@ class ReadingAnomalyAndImageIntegrationTest {
         // Valid JPG also succeeds via /api/readings endpoint with installationId field
         mockMvc.perform(multipart("/api/readings")
                         .file(validJpg("image"))
+                        .file(validPng("bill"))
                         .param("installationId", String.valueOf(instId))
                         .param("periodStart", "2026-02-01")
                         .param("periodEnd", "2026-02-28")
@@ -160,6 +163,7 @@ class ReadingAnomalyAndImageIntegrationTest {
 
         // 2. Submission without required image is rejected (400 Bad Request)
         mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
+                        .file(validPng("bill"))
                         .param("periodStart", "2026-03-01")
                         .param("periodEnd", "2026-03-31")
                         .param("generationKwh", "410.0")
@@ -167,6 +171,17 @@ class ReadingAnomalyAndImageIntegrationTest {
                         .header("Authorization", "Bearer " + prosumerToken))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsStringIgnoringCase("photograph")));
+
+        // 2b. Submission with meter image but without required electricity bill is rejected (400 Bad Request)
+        mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
+                        .file(validPng("image"))
+                        .param("periodStart", "2026-03-01")
+                        .param("periodEnd", "2026-03-31")
+                        .param("generationKwh", "410.0")
+                        .param("consumptionKwh", "260.0")
+                        .header("Authorization", "Bearer " + prosumerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsStringIgnoringCase("bill")));
 
         // 3a. Plain text file rejected
         MockMultipartFile textFile = new MockMultipartFile(
@@ -222,6 +237,7 @@ class ReadingAnomalyAndImageIntegrationTest {
         // MEMBER cannot submit readings -> 403
         mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
                         .file(validPng("image"))
+                        .file(validPng("bill"))
                         .param("periodStart", "2026-01-01")
                         .param("periodEnd", "2026-01-31")
                         .param("generationKwh", "420.0")
@@ -232,6 +248,7 @@ class ReadingAnomalyAndImageIntegrationTest {
         // Other PROSUMER cannot submit for Alice's installation -> 403
         mockMvc.perform(multipart("/api/installations/" + instId + "/readings")
                         .file(validPng("image"))
+                        .file(validPng("bill"))
                         .param("periodStart", "2026-01-01")
                         .param("periodEnd", "2026-01-31")
                         .param("generationKwh", "420.0")
@@ -395,6 +412,7 @@ class ReadingAnomalyAndImageIntegrationTest {
         // Overlapping period with an existing APPROVED reading (2026-03-01..2026-03-31) -> 409 Conflict
         mockMvc.perform(multipart("/api/installations/" + instA + "/readings")
                         .file(validPng("image"))
+                        .file(validPng("bill"))
                         .param("periodStart", "2026-03-15")
                         .param("periodEnd", "2026-04-15")
                         .param("generationKwh", "300.0")
@@ -407,6 +425,7 @@ class ReadingAnomalyAndImageIntegrationTest {
         // Must STILL be saved as PENDING (never auto-rejected).
         MvcResult anomalousRes = mockMvc.perform(multipart("/api/installations/" + instA + "/readings")
                         .file(validPng("image"))
+                        .file(validPng("bill"))
                         .param("periodStart", "2026-05-01")
                         .param("periodEnd", "2026-05-31")
                         .param("generationKwh", "2400.0")
